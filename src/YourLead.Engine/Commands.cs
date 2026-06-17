@@ -25,3 +25,6 @@ public sealed record Discard(Card Card) : GameCommand;
 
 /// <summary>Play a card to the current trick (must follow suit when able).</summary>
 public sealed record PlayCard(Card Card) : GameCommand;
+
+/// <summary>In the between-hand shop: buy the named upgrade for the acting team, or pass with <c>null</c>.</summary>
+public sealed record BuyUpgrade(UpgradeId? Id) : GameCommand;

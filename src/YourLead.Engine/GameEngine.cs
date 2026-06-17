@@ -47,13 +47,17 @@ public static class GameEngine
 
             case Phase.BiddingRound2:
                 var forbidden = s.UpCard!.Value.Suit;
-                bool mustCall = s.Config.StickTheDealer && s.ToAct == s.Dealer;
+                bool silenced = s.SilencedTeams.Contains(s.ToAct.Team());
+                bool mustCall = !silenced && s.Config.StickTheDealer && s.ToAct == s.Dealer;
                 if (!mustCall) list.Add(new Pass());
-                foreach (var suit in new[] { Suit.Clubs, Suit.Diamonds, Suit.Hearts, Suit.Spades })
+                if (!silenced)
                 {
-                    if (suit == forbidden) continue;
-                    list.Add(new CallTrump(suit, false));
-                    list.Add(new CallTrump(suit, true));
+                    foreach (var suit in new[] { Suit.Clubs, Suit.Diamonds, Suit.Hearts, Suit.Spades })
+                    {
+                        if (suit == forbidden) continue;
+                        list.Add(new CallTrump(suit, false));
+                        list.Add(new CallTrump(suit, true));
+                    }
                 }
                 break;
 
@@ -65,6 +69,19 @@ public static class GameEngine
             case Phase.Playing:
                 foreach (var card in LegalPlays(s, s.ToAct))
                     list.Add(new PlayCard(card));
+                break;
+
+            case Phase.Shop:
+                var actingTeam = s.ShopTeamToAct!.Value;
+                list.Add(new BuyUpgrade(null));
+                foreach (var id in s.ShopOffer!)
+                {
+                    var def = UpgradeCatalog.Get(id);
+                    bool alreadyOwned = def.Duration == UpgradeDuration.Permanent
+                        && s.OwnedUpgrades[(int)actingTeam].Contains(id);
+                    if (!alreadyOwned && s.Marks[(int)actingTeam] >= def.Cost)
+                        list.Add(new BuyUpgrade(id));
+                }
                 break;
         }
         return list;
@@ -100,6 +117,7 @@ public static class GameEngine
             case Phase.BiddingRound2: ApplyBiddingRound2(s, command, events); break;
             case Phase.DealerDiscard: ApplyDiscard(s, command, events); break;
             case Phase.Playing: ApplyPlay(s, command, events); break;
+            case Phase.Shop: ApplyShop(s, command, events); break;
             default: throw new InvalidOperationException($"No commands are legal in phase {s.Phase}.");
         }
 
@@ -140,8 +158,22 @@ public static class GameEngine
                 s.Hands[(int)s.Dealer].Add(s.UpCard.Value);
                 s.UpCard = null;
                 events.Add(new DealerPickedUp(s.Dealer));
-                s.Phase = Phase.DealerDiscard;
-                s.ToAct = s.Dealer;
+
+                if (s.BlindDiscardTargets.Contains(s.Dealer.Team()))
+                {
+                    // "Blind Discard" sabotage: no choice — a random card goes.
+                    var dealerHand = s.Hands[(int)s.Dealer];
+                    var forced = dealerHand[s.Rng.Next(dealerHand.Count)];
+                    dealerHand.Remove(forced);
+                    events.Add(new DealerDiscarded(s.Dealer));
+                    events.Add(new BlindDiscardForced(s.Dealer));
+                    BeginPlay(s);
+                }
+                else
+                {
+                    s.Phase = Phase.DealerDiscard;
+                    s.ToAct = s.Dealer;
+                }
                 break;
 
             default:
@@ -156,7 +188,8 @@ public static class GameEngine
         switch (command)
         {
             case Pass:
-                if (s.Config.StickTheDealer && s.ToAct == s.Dealer)
+                bool silenced = s.SilencedTeams.Contains(s.ToAct.Team());
+                if (!silenced && s.Config.StickTheDealer && s.ToAct == s.Dealer)
                     throw Illegal(command, s.Phase); // dealer is stuck and must call
 
                 events.Add(new PlayerPassed(s.ToAct));
@@ -223,10 +256,26 @@ public static class GameEngine
 
         // Trick complete: resolve the winner.
         var winner = TrickWinner(s.CurrentTrick, s.Trump!.Value);
-        s.TricksWon[(int)winner.Team()]++;
+        var winningCard = s.CurrentTrick.First(pc => pc.Seat == winner).Card;
+        var winningTeam = winner.Team();
+        s.TricksWon[(int)winningTeam]++;
         s.TricksPlayed++;
         s.CurrentTrick = new List<PlayedCard>();
-        events.Add(new TrickWon(winner, winner.Team(), s.TricksPlayed));
+        events.Add(new TrickWon(winner, winningTeam, s.TricksPlayed, winningCard));
+
+        // Marks economy (DESIGN.md §4.1): +1 per trick, +1 more if won with a bower,
+        // each amplified by that team's permanent Trinkets.
+        int trickMarks = 1;
+        if (s.OwnedUpgrades[(int)winningTeam].Contains(UpgradeId.TrickHoarder)) trickMarks++;
+
+        bool wonWithBower = TrumpRules.IsRightBower(winningCard, s.Trump.Value)
+            || TrumpRules.IsLeftBower(winningCard, s.Trump.Value);
+        if (wonWithBower)
+        {
+            trickMarks++;
+            if (s.OwnedUpgrades[(int)winningTeam].Contains(UpgradeId.BowerBonus)) trickMarks++;
+        }
+        Award(s, winningTeam, trickMarks, wonWithBower ? "trick won with a bower" : "trick won", events);
 
         if (s.TricksPlayed == 5)
         {
@@ -298,6 +347,11 @@ public static class GameEngine
         events.Add(new HandScored(makers, scoringTeam, points, makerTricks, euchred, march, alone));
         events.Add(new ScoreUpdated(s.Scores[0], s.Scores[1]));
 
+        if (march) Award(s, makers, 2, "march", events);
+        if (alone && !euchred) Award(s, makers, 3, "went alone, succeeded", events);
+        if (euchred) Award(s, scoringTeam, 3, "euchre", events); // scoringTeam == defenders here
+        Award(s, scoringTeam.Other(), 1, "losing-side consolation", events);
+
         if (s.Scores[(int)scoringTeam] >= s.Config.PointsToWin)
         {
             s.GameOver = true;
@@ -307,7 +361,110 @@ public static class GameEngine
             return;
         }
 
-        AdvanceDealerAndDeal(s, events);
+        EnterShop(s, events);
+    }
+
+    private static void Award(GameState s, Team team, int amount, string reason, List<GameEvent> events)
+    {
+        s.Marks[(int)team] += amount;
+        events.Add(new MarksAwarded(team, amount, reason));
+    }
+
+    // ---------- shop (roguelike layer, DESIGN.md §4.3) ----------
+
+    private static void EnterShop(GameState s, List<GameEvent> events)
+    {
+        // One-round effects (Silence, Blind Discard, Kitty Peek) only cover the hand that
+        // was just played; clear them before this shop hands out new ones.
+        s.SilencedTeams.Clear();
+        s.BlindDiscardTargets.Clear();
+        s.KittyPeekTeams.Clear();
+
+        s.Phase = Phase.Shop;
+        s.ShopTeamToAct = Team.NorthSouth;
+        s.ShopOffer = GenerateOffer(s, Team.NorthSouth);
+        s.ToAct = Seat.North; // North acts on behalf of NorthSouth
+        events.Add(new ShopOffered(Team.NorthSouth, s.ShopOffer));
+    }
+
+    private static void ApplyShop(GameState s, GameCommand command, List<GameEvent> events)
+    {
+        if (command is not BuyUpgrade buy)
+            throw Illegal(command, s.Phase);
+
+        var team = s.ShopTeamToAct!.Value;
+
+        if (buy.Id is { } id)
+        {
+            if (s.ShopOffer is null || !s.ShopOffer.Contains(id))
+                throw new InvalidOperationException($"{id} was not offered to {team}.");
+
+            var def = UpgradeCatalog.Get(id);
+            if (def.Duration == UpgradeDuration.Permanent && s.OwnedUpgrades[(int)team].Contains(id))
+                throw new InvalidOperationException($"{team} already owns {id}.");
+            if (s.Marks[(int)team] < def.Cost)
+                throw new InvalidOperationException($"{team} cannot afford {id} ({def.Cost} Marks).");
+
+            s.Marks[(int)team] -= def.Cost;
+            ApplyUpgradeEffect(s, team, def);
+            events.Add(new UpgradePurchased(team, id));
+        }
+        else
+        {
+            events.Add(new ShopSkipped(team));
+        }
+
+        if (team == Team.NorthSouth)
+        {
+            s.ShopTeamToAct = Team.EastWest;
+            s.ShopOffer = GenerateOffer(s, Team.EastWest);
+            s.ToAct = Seat.East; // East acts on behalf of EastWest
+            events.Add(new ShopOffered(Team.EastWest, s.ShopOffer));
+        }
+        else
+        {
+            s.ShopTeamToAct = null;
+            s.ShopOffer = null;
+            AdvanceDealerAndDeal(s, events);
+        }
+    }
+
+    private static void ApplyUpgradeEffect(GameState s, Team buyer, UpgradeDef def)
+    {
+        switch (def.Id)
+        {
+            case UpgradeId.BowerBonus:
+            case UpgradeId.TrickHoarder:
+                s.OwnedUpgrades[(int)buyer].Add(def.Id);
+                break;
+            case UpgradeId.KittyPeek:
+                s.KittyPeekTeams.Add(buyer);
+                break;
+            case UpgradeId.Silence:
+                s.SilencedTeams.Add(buyer.Other());
+                break;
+            case UpgradeId.BlindDiscard:
+                s.BlindDiscardTargets.Add(buyer.Other());
+                break;
+        }
+    }
+
+    private static UpgradeId[] GenerateOffer(GameState s, Team team)
+    {
+        var pool = UpgradeCatalog.All
+            .Where(u => u.Duration != UpgradeDuration.Permanent || !s.OwnedUpgrades[(int)team].Contains(u.Id))
+            .Select(u => u.Id)
+            .ToList();
+
+        var offer = new List<UpgradeId>();
+        int count = Math.Min(3, pool.Count);
+        for (int i = 0; i < count; i++)
+        {
+            int idx = s.Rng.Next(pool.Count);
+            offer.Add(pool[idx]);
+            pool.RemoveAt(idx);
+        }
+        return offer.ToArray();
     }
 
     private static void AdvanceDealerAndDeal(GameState s, List<GameEvent> events)

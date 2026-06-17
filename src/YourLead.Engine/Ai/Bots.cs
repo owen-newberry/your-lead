@@ -42,8 +42,24 @@ public sealed class HeuristicBot : IPlayerAgent
         Phase.BiddingRound2 => DecideRound2(view),
         Phase.DealerDiscard => DecideDiscard(view),
         Phase.Playing => DecidePlay(view),
+        Phase.Shop => DecideShop(view),
         _ => throw new InvalidOperationException($"Cannot decide in phase {view.Phase}."),
     };
+
+    // ---- shop ----
+
+    /// <summary>Always spend if anything is affordable, cheapest first — a placeholder
+    /// economy strategy until the AI project gets real shop heuristics.</summary>
+    private static GameCommand DecideShop(GameView view)
+    {
+        var affordable = view.LegalCommands
+            .OfType<BuyUpgrade>()
+            .Where(b => b.Id is not null)
+            .OrderBy(b => UpgradeCatalog.Get(b.Id!.Value).Cost)
+            .ToList();
+
+        return affordable.Count > 0 ? affordable[0] : new BuyUpgrade(null);
+    }
 
     // ---- bidding ----
 

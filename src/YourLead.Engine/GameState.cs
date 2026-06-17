@@ -15,6 +15,9 @@ public enum Phase
     /// <summary>Trump is set; players are playing out the five tricks.</summary>
     Playing,
 
+    /// <summary>Hand is scored; each team in turn may spend Marks on an upgrade (the roguelike layer, DESIGN.md §4).</summary>
+    Shop,
+
     /// <summary>The match is decided. No further commands are legal.</summary>
     GameOver,
 }
@@ -66,6 +69,23 @@ public sealed class GameState
     public int TricksPlayed { get; set; }
     public int[] TricksWon { get; set; } = new int[2]; // by (int)Team, reset each hand
 
+    // ---- Roguelike layer (DESIGN.md §4) ----
+    public int[] Marks { get; set; } = new int[2]; // by (int)Team, persists for the whole match
+    public HashSet<UpgradeId>[] OwnedUpgrades { get; set; } = { new(), new() }; // permanent Trinkets, by (int)Team
+
+    /// <summary>Teams forced to pass in round-2 bidding this hand only (the "Silence" sabotage).</summary>
+    public HashSet<Team> SilencedTeams { get; set; } = new();
+
+    /// <summary>Teams whose dealer must discard a random card if ordered up this hand ("Blind Discard").</summary>
+    public HashSet<Team> BlindDiscardTargets { get; set; } = new();
+
+    /// <summary>Teams that can see the kitty during bidding this hand ("Kitty Peek").</summary>
+    public HashSet<Team> KittyPeekTeams { get; set; } = new();
+
+    // ---- Shop (between-hand draft, Phase.Shop) ----
+    public Team? ShopTeamToAct { get; set; }
+    public UpgradeId[]? ShopOffer { get; set; }
+
     public bool IsAlone => AlonePlayer is not null;
 
     /// <summary>Whether a seat is sitting this hand out (the alone player's partner).</summary>
@@ -107,5 +127,12 @@ public sealed class GameState
         TrickLeader = TrickLeader,
         TricksPlayed = TricksPlayed,
         TricksWon = (int[])TricksWon.Clone(),
+        Marks = (int[])Marks.Clone(),
+        OwnedUpgrades = new[] { new HashSet<UpgradeId>(OwnedUpgrades[0]), new HashSet<UpgradeId>(OwnedUpgrades[1]) },
+        SilencedTeams = new HashSet<Team>(SilencedTeams),
+        BlindDiscardTargets = new HashSet<Team>(BlindDiscardTargets),
+        KittyPeekTeams = new HashSet<Team>(KittyPeekTeams),
+        ShopTeamToAct = ShopTeamToAct,
+        ShopOffer = ShopOffer is null ? null : (UpgradeId[])ShopOffer.Clone(),
     };
 }

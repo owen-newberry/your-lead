@@ -25,7 +25,7 @@ public record CardDto(string Suit, string Rank, string Text)
 /// as <see cref="CommandDto"/>s, and the client echoes the chosen one straight back. The
 /// client never needs to know the rules — it just renders and returns legal moves.
 /// </summary>
-public record CommandDto(string Kind, string? Suit = null, bool Alone = false, CardDto? Card = null)
+public record CommandDto(string Kind, string? Suit = null, bool Alone = false, CardDto? Card = null, string? Upgrade = null)
 {
     public static CommandDto From(GameCommand c) => c switch
     {
@@ -34,6 +34,9 @@ public record CommandDto(string Kind, string? Suit = null, bool Alone = false, C
         CallTrump ct => new("callTrump", Suit: ct.Suit.ToString(), Alone: ct.Alone),
         Discard d => new("discard", Card: CardDto.From(d.Card)),
         PlayCard p => new("playCard", Card: CardDto.From(p.Card)),
+        // Shop is not yet wired into the server's per-player netcode (DESIGN.md §9 step 5);
+        // the harness drives it for now. Serialized here so a stray legal-command list never throws.
+        BuyUpgrade b => new("buyUpgrade", Upgrade: b.Id?.ToString()),
         _ => throw new ArgumentOutOfRangeException(nameof(c)),
     };
 
@@ -44,6 +47,7 @@ public record CommandDto(string Kind, string? Suit = null, bool Alone = false, C
         "callTrump" => new CallTrump(Enum.Parse<Suit>(Suit!), Alone),
         "discard" => new Discard(Card!.ToCard()),
         "playCard" => new PlayCard(Card!.ToCard()),
+        "buyUpgrade" => new BuyUpgrade(Upgrade is null ? null : Enum.Parse<UpgradeId>(Upgrade)),
         _ => throw new ArgumentException($"Unknown command kind '{Kind}'."),
     };
 }

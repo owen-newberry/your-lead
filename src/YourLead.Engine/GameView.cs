@@ -24,7 +24,11 @@ public sealed record GameView(
     IReadOnlyList<int> Scores,
     bool GameOver,
     Team? Winner,
-    IReadOnlyList<GameCommand> LegalCommands)
+    IReadOnlyList<GameCommand> LegalCommands,
+    IReadOnlyList<int> Marks,
+    IReadOnlyList<IReadOnlyList<UpgradeId>> OwnedUpgrades,
+    IReadOnlyList<UpgradeId>? ShopOffer,
+    IReadOnlyList<Card>? VisibleKitty)
 {
     /// <summary>Project the authoritative state down to what <paramref name="viewer"/> may see.</summary>
     public static GameView For(GameState s, Seat viewer)
@@ -35,6 +39,7 @@ public sealed record GameView(
                 counts[seat] = s.Hands[(int)seat].Count;
 
         bool isYourTurn = !s.GameOver && s.ToAct == viewer;
+        bool kittyVisible = s.KittyPeekTeams.Contains(viewer.Team());
 
         return new GameView(
             Viewer: viewer,
@@ -55,6 +60,14 @@ public sealed record GameView(
             GameOver: s.GameOver,
             Winner: s.Winner,
             // Legal commands are only meaningful for the player to act.
-            LegalCommands: isYourTurn ? GameEngine.LegalCommands(s) : Array.Empty<GameCommand>());
+            LegalCommands: isYourTurn ? GameEngine.LegalCommands(s) : Array.Empty<GameCommand>(),
+            Marks: (int[])s.Marks.Clone(),
+            OwnedUpgrades: new IReadOnlyList<UpgradeId>[]
+            {
+                s.OwnedUpgrades[0].ToList(),
+                s.OwnedUpgrades[1].ToList(),
+            },
+            ShopOffer: s.Phase == Phase.Shop ? s.ShopOffer : null,
+            VisibleKitty: kittyVisible ? new List<Card>(s.Kitty) : null);
     }
 }

@@ -3,7 +3,8 @@ using YourLead.Engine.Ai;
 
 // YourLead headless harness: drives full Euchre games with bots, no UI.
 // Usage:
-//   dotnet run                 -> one verbose game, then a 2000-game simulation
+//   dotnet run                 -> one paced verbose game (pauses each hand), then a 2000-game simulation
+//   dotnet run -- fast         -> one verbose game, no pauses
 //   dotnet run -- sim 50000    -> just simulate N games and print aggregate stats
 
 if (args.Length >= 2 && args[0] == "sim" && int.TryParse(args[1], out int simCount))
@@ -12,8 +13,10 @@ if (args.Length >= 2 && args[0] == "sim" && int.TryParse(args[1], out int simCou
     return;
 }
 
+bool paced = !(args.Length >= 1 && args[0] == "fast");
+
 Console.WriteLine("=== YourLead — verbose sample game (4 heuristic bots) ===\n");
-PlayVerbose(seed: 20260616);
+PlayVerbose(seed: 20260616, paced);
 
 Console.WriteLine("\n=== Simulation: 2000 games ===\n");
 Simulate(2000);
@@ -28,7 +31,7 @@ static IPlayerAgent[] MakeBots() => new IPlayerAgent[]
     new HeuristicBot(),
 };
 
-static void PlayVerbose(ulong seed)
+static void PlayVerbose(ulong seed, bool paced)
 {
     var state = GameEngine.NewGame(new MatchConfig(), seed, Seat.North);
     var bots = MakeBots();
@@ -44,6 +47,18 @@ static void PlayVerbose(ulong seed)
         var (next, events) = GameEngine.Apply(state, command);
         foreach (var ev in events) Console.WriteLine(Describe(ev, actor));
         state = next;
+
+        bool handBoundary = events.Any(e => e is HandStarted) || state.GameOver;
+        if (paced && handBoundary)
+        {
+            PrintHandSummary(state);
+            if (!state.GameOver)
+            {
+                Console.Write("-- press Enter for the next hand --");
+                Console.ReadLine();
+                Console.WriteLine();
+            }
+        }
     }
 
     Console.WriteLine($"\nFinal score — NS: {state.Scores[0]}, EW: {state.Scores[1]}. Winner: {state.Winner}");
@@ -101,6 +116,29 @@ static void PrintHands(GameState s)
     Console.WriteLine();
 }
 
+static void PrintHandSummary(GameState s)
+{
+    Console.WriteLine();
+    Console.WriteLine("=========================================================");
+    Console.WriteLine($" Points  — NS: {s.Scores[0]}   EW: {s.Scores[1]}");
+    Console.WriteLine($" Marks   — NS: {s.Marks[0]}   EW: {s.Marks[1]}");
+    Console.WriteLine($" Owned   — NS: {OwnedText(s, Team.NorthSouth)}");
+    Console.WriteLine($"           EW: {OwnedText(s, Team.EastWest)}");
+    Console.WriteLine("=========================================================");
+
+    if (!s.GameOver)
+    {
+        PrintHands(s);
+        Console.WriteLine($"Hand {s.HandNumber}. Dealer: {s.Dealer}. Up card: {s.UpCard}");
+        Console.WriteLine();
+    }
+}
+
+static string OwnedText(GameState s, Team team) =>
+    s.OwnedUpgrades[(int)team].Count == 0
+        ? "(none)"
+        : string.Join(", ", s.OwnedUpgrades[(int)team].Select(u => UpgradeCatalog.Get(u).Name));
+
 static string Describe(GameEvent ev, Seat actor) => ev switch
 {
     HandStarted e => $"-- Hand {e.HandNumber} -- dealer {e.Dealer}, up card {e.UpCard}",
@@ -108,12 +146,17 @@ static string Describe(GameEvent ev, Seat actor) => ev switch
     TrumpDecided e => $"   {e.Maker} makes trump {e.Trump}{(e.Alone ? " ALONE" : "")} ({(e.FromUpCard ? "ordered up" : "called")})",
     DealerPickedUp e => $"   {e.Dealer} (dealer) picks up",
     DealerDiscarded e => $"   {e.Dealer} (dealer) discards",
+    BlindDiscardForced e => $"   >>> SABOTAGE: {e.Dealer}'s discard was forced at random (Blind Discard)",
     CardPlayed e => $"     {e.Seat} plays {e.Card}",
-    TrickWon e => $"   -> trick {e.TrickNumber} won by {e.Winner} ({e.Team})",
+    TrickWon e => $"   -> trick {e.TrickNumber} won by {e.Winner} ({e.Team}) with {e.WinningCard}",
     HandScored e => $"   HAND SCORED: {e.ScoringTeam} +{e.Points} "
                     + $"(makers {e.Makers} took {e.MakerTricks}"
                     + $"{(e.Euchred ? ", EUCHRED" : "")}{(e.March ? ", MARCH" : "")}{(e.Alone ? ", alone" : "")})",
     ScoreUpdated e => $"   score: NS {e.NorthSouth} - EW {e.EastWest}",
+    MarksAwarded e => $"   +{e.Amount} Marks -> {e.Team} ({e.Reason})",
+    ShopOffered e => $"   shop: {e.Team} is offered [{string.Join(", ", e.Offer.Select(id => UpgradeCatalog.Get(id).Name))}]",
+    UpgradePurchased e => $"   >>> {e.Team} buys {UpgradeCatalog.Get(e.Upgrade).Name} ({UpgradeCatalog.Get(e.Upgrade).Description})",
+    ShopSkipped e => $"   {e.Team} skips the shop",
     GameEnded e => $"   *** GAME OVER: {e.Winner} wins ***",
     _ => $"   {ev}",
 };

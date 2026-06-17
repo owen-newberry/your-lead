@@ -24,7 +24,7 @@ public sealed record DealerDiscarded(Seat Dealer) : GameEvent;
 
 public sealed record CardPlayed(Seat Seat, Card Card) : GameEvent;
 
-public sealed record TrickWon(Seat Winner, Team Team, int TrickNumber) : GameEvent;
+public sealed record TrickWon(Seat Winner, Team Team, int TrickNumber, Card WinningCard) : GameEvent;
 
 public sealed record HandScored(
     Team Makers,
@@ -38,3 +38,18 @@ public sealed record HandScored(
 public sealed record ScoreUpdated(int NorthSouth, int EastWest) : GameEvent;
 
 public sealed record GameEnded(Team Winner) : GameEvent;
+
+// ---- Roguelike layer (DESIGN.md §4) ----
+
+/// <summary>Marks (the meta-currency) were credited to a team, and why.</summary>
+public sealed record MarksAwarded(Team Team, int Amount, string Reason) : GameEvent;
+
+/// <summary>The shop turn passed to <paramref name="Team"/> with these 3 (or fewer) offers.</summary>
+public sealed record ShopOffered(Team Team, IReadOnlyList<UpgradeId> Offer) : GameEvent;
+
+public sealed record UpgradePurchased(Team Team, UpgradeId Upgrade) : GameEvent;
+
+public sealed record ShopSkipped(Team Team) : GameEvent;
+
+/// <summary>The "Blind Discard" sabotage fired: the dealer's discard was forced at random.</summary>
+public sealed record BlindDiscardForced(Seat Dealer) : GameEvent;
