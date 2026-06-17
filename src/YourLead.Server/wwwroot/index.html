@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Your Lead — Euchre</title>
+<style>
+  :root { --green:#0b6b3a; --green-d:#084e2a; --ink:#1c1c1c; --gold:#e8c34a; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background:#0d2b1d; color:#f2f2f2; min-height:100vh;
+  }
+  h1 { margin:0 0 .2em; font-size:1.6rem; letter-spacing:.5px; }
+  .muted { color:#9fc7b0; }
+  button {
+    font:inherit; padding:.55em 1em; border:0; border-radius:8px; cursor:pointer;
+    background:var(--gold); color:#222; font-weight:600;
+  }
+  button.secondary { background:#2a5c43; color:#fff; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  input {
+    font:inherit; padding:.55em .7em; border-radius:8px; border:1px solid #2a5c43;
+    background:#0d3322; color:#fff;
+  }
+  .panel { background:rgba(0,0,0,.25); border-radius:14px; padding:1.2rem 1.4rem; }
+  .wrap { max-width:980px; margin:0 auto; padding:1.2rem; }
+  .row { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; }
+  .col { display:flex; flex-direction:column; gap:.5rem; }
+  .hidden { display:none !important; }
+
+  /* cards */
+  .card {
+    width:56px; height:78px; border-radius:8px; background:#fafafa; color:#111;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.3rem;
+    box-shadow:0 2px 6px rgba(0,0,0,.4); user-select:none;
+  }
+  .card.red { color:#c01818; }
+  .card.back { background:repeating-linear-gradient(45deg,#1d4b8f,#1d4b8f 6px,#163a70 6px,#163a70 12px); color:transparent; }
+  .card.mini { width:40px; height:56px; font-size:1rem; }
+  .card.play { cursor:pointer; outline:2px solid transparent; transition:transform .08s; }
+  .card.play:hover { transform:translateY(-8px); outline-color:var(--gold); }
+  .hand { display:flex; gap:.5rem; flex-wrap:wrap; }
+
+  .seatbox { background:rgba(0,0,0,.2); border-radius:10px; padding:.5rem .7rem; min-width:120px; }
+  .seatbox.turn { outline:2px solid var(--gold); }
+  .seatbox.you { background:rgba(232,195,74,.12); }
+  .badge { font-size:.7rem; padding:.1em .5em; border-radius:6px; background:#2a5c43; }
+  .badge.ns { background:#1d4b8f; } .badge.ew { background:#8f2d1d; }
+
+  .trick { min-height:90px; display:flex; gap:1rem; align-items:center; justify-content:center;
+           background:rgba(0,0,0,.18); border-radius:12px; padding:1rem; }
+  .scorebar { display:flex; gap:1.5rem; font-size:1.1rem; }
+  .scorebar b { color:var(--gold); }
+
+  #log { height:160px; overflow:auto; background:#06190f; border-radius:10px; padding:.6rem .8rem;
+         font-size:.85rem; line-height:1.5; }
+  #log div:nth-child(odd) { color:#cfe9da; }
+  .turnNote { font-weight:700; color:var(--gold); }
+  .err { color:#ffb3b3; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Your Lead <span class="muted" style="font-size:.9rem;">· Euchre</span></h1>
+
+  <!-- JOIN -->
+  <section id="join" class="panel col" style="max-width:420px;">
+    <label class="col">Your name
+      <input id="name" placeholder="e.g. Owen" maxlength="16" />
+    </label>
+    <label class="col">Room code <span class="muted">(blank = create new)</span>
+      <input id="room" placeholder="ABCD" maxlength="8" style="text-transform:uppercase;" />
+    </label>
+    <div class="row">
+      <button id="joinBtn">Join / Create</button>
+    </div>
+    <div id="joinErr" class="err"></div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobby" class="panel col hidden">
+    <div class="row" style="justify-content:space-between;">
+      <h2 style="margin:0;">Lobby</h2>
+      <div>Room code: <b id="roomCode" style="font-size:1.3rem; letter-spacing:3px; color:var(--gold);"></b></div>
+    </div>
+    <p class="muted">Share the room code with friends. Empty seats become bots when you start.</p>
+    <div id="lobbyPlayers" class="col"></div>
+    <div class="row">
+      <button id="startBtn">Start game</button>
+      <span class="muted">North &amp; South are partners; East &amp; West are partners.</span>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="col hidden">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <div class="scorebar">
+          <span class="badge ns">NS</span> <b id="scoreNS">0</b>
+          <span class="badge ew">EW</span> <b id="scoreEW">0</b>
+        </div>
+        <div id="trumpInfo" class="muted"></div>
+        <div id="turnInfo" class="turnNote"></div>
+      </div>
+    </div>
+
+    <div class="panel col">
+      <div id="opponents" class="row" style="justify-content:space-around;"></div>
+      <div class="row" style="justify-content:center; gap:2rem;">
+        <div class="col" style="align-items:center;">
+          <div class="muted" style="font-size:.8rem;">UP CARD</div>
+          <div id="upcard"></div>
+        </div>
+        <div class="col" style="align-items:center; flex:1;">
+          <div class="muted" style="font-size:.8rem;">TRICK</div>
+          <div id="trick" class="trick"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel col">
+      <div id="actions" class="row"></div>
+      <div id="handNote" class="muted" style="font-size:.85rem;"></div>
+      <div id="hand" class="hand"></div>
+    </div>
+
+    <div class="panel col">
+      <div class="muted" style="font-size:.8rem;">LOG</div>
+      <div id="log"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const SUIT = { Clubs:"♣", Diamonds:"♦", Hearts:"♥", Spades:"♠" };
+const RED = new Set(["Hearts","Diamonds"]);
+const $ = id => document.getElementById(id);
+
+let ws, mySeat = null, view = null;
+
+// ---- connection ----
+function connect(name, room) {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => ws.send(JSON.stringify({ type:"join", name, room }));
+  ws.onmessage = e => handle(JSON.parse(e.data));
+  ws.onclose = () => log("⚠️ Disconnected from server.");
+}
+
+function send(obj){ ws && ws.readyState === 1 && ws.send(JSON.stringify(obj)); }
+
+function handle(m) {
+  switch (m.type) {
+    case "joined": mySeat = m.seat; $("join").classList.add("hidden"); $("lobby").classList.remove("hidden");
+                   $("roomCode").textContent = m.room; break;
+    case "lobby":  renderLobby(m.lobby); break;
+    case "view":   view = m.view; $("lobby").classList.add("hidden"); $("game").classList.remove("hidden"); renderGame(); break;
+    case "log":    log(m.line); break;
+    case "error":  log("❌ " + m.message); break;
+  }
+}
+
+// ---- lobby ----
+function renderLobby(lobby) {
+  $("roomCode").textContent = lobby.room;
+  const box = $("lobbyPlayers"); box.innerHTML = "";
+  lobby.players.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "seatbox" + (p.isYou ? " you" : "");
+    const team = (p.seat === "North" || p.seat === "South") ? "ns" : "ew";
+    div.innerHTML = `<span class="badge ${team}">${p.seat}</span> ${p.name}${p.isBot ? " 🤖" : ""}${p.isYou ? " (you)" : ""}`;
+    box.appendChild(div);
+  });
+  $("startBtn").disabled = !lobby.canStart;
+}
+
+// ---- game ----
+function cardEl(c, cls="") {
+  const d = document.createElement("div");
+  d.className = "card " + (RED.has(c.suit) ? "red " : "") + cls;
+  d.textContent = c.rank === "Ten" ? "10" + SUIT[c.suit] : rankShort(c.rank) + SUIT[c.suit];
+  return d;
+}
+function rankShort(r){ return ({Nine:"9",Ten:"10",Jack:"J",Queen:"Q",King:"K",Ace:"A"})[r]; }
+function backEl(n){ const d=document.createElement("div"); d.className="card back mini"; d.textContent=n; return d; }
+
+function renderGame() {
+  const v = view;
+  $("scoreNS").textContent = v.scores[0];
+  $("scoreEW").textContent = v.scores[1];
+  $("trumpInfo").textContent = v.trump ? `Trump: ${SUIT[v.trump]} ${v.trump}` + (v.maker ? ` · made by ${v.maker}` : "") : `Bidding…`;
+  const yourTricks = v.tricksWon[v.yourTeam === "NorthSouth" ? 0 : 1];
+
+  if (v.gameOver) $("turnInfo").innerHTML = `🏆 ${v.winner} wins!`;
+  else $("turnInfo").innerHTML = v.isYourTurn ? "▶ Your turn" : `Waiting on ${v.toAct}…`;
+
+  // opponents / partners
+  const opp = $("opponents"); opp.innerHTML = "";
+  ["North","East","South","West"].forEach(seat => {
+    if (seat === v.you) return;
+    const count = v.opponentCardCounts[seat] ?? 0;
+    const box = document.createElement("div");
+    box.className = "seatbox" + (v.toAct === seat && !v.gameOver ? " turn" : "");
+    const team = (seat==="North"||seat==="South") ? "ns":"ew";
+    const rel = seat === relPartner(v.you) ? "partner" : "opponent";
+    let tags = `<span class="badge ${team}">${seat}</span> <span class="muted">${rel}</span>`;
+    if (v.dealer === seat) tags += " 🃏";
+    if (v.alonePlayer === seat) tags += " <b>ALONE</b>";
+    box.innerHTML = tags;
+    const row = document.createElement("div"); row.className="row"; row.style.marginTop=".4rem";
+    for (let i=0;i<count;i++) row.appendChild(backEl(""));
+    box.appendChild(row);
+    opp.appendChild(box);
+  });
+
+  // up card
+  $("upcard").innerHTML = "";
+  if (v.upCard) $("upcard").appendChild(cardEl(v.upCard, "mini"));
+  else $("upcard").innerHTML = '<span class="muted">—</span>';
+
+  // current trick
+  const trick = $("trick"); trick.innerHTML = "";
+  if (v.currentTrick.length === 0) trick.innerHTML = '<span class="muted">empty</span>';
+  v.currentTrick.forEach(pc => {
+    const wrap = document.createElement("div"); wrap.className="col"; wrap.style.alignItems="center";
+    wrap.innerHTML = `<div class="muted" style="font-size:.75rem;">${pc.seat}</div>`;
+    wrap.appendChild(cardEl(pc.card, "mini"));
+    trick.appendChild(wrap);
+  });
+
+  renderHandAndActions(v);
+  $("turnInfo").title = `You are ${v.you} (${v.yourTeam}) · your tricks this hand: ${yourTricks}`;
+}
+
+function relPartner(seat){ return ({North:"South",South:"North",East:"West",West:"East"})[seat]; }
+
+function renderHandAndActions(v) {
+  const legal = v.isYourTurn ? v.legalMoves : [];
+  const playable = new Map();   // text -> command  (for playCard)
+  const discardMode = legal.some(c => c.kind === "discard");
+  legal.filter(c=>c.kind==="playCard").forEach(c => playable.set(c.card.text, c));
+
+  // hand
+  const hand = $("hand"); hand.innerHTML = "";
+  v.yourHand.forEach(c => {
+    const isPlay = playable.has(c.text);
+    const el = cardEl(c, isPlay || discardMode ? "play" : "");
+    if (isPlay) el.onclick = () => send({ type:"command", command: playable.get(c.text) });
+    else if (discardMode) el.onclick = () => send({ type:"command", command: { kind:"discard", card:c } });
+    hand.appendChild(el);
+  });
+
+  // note
+  $("handNote").textContent =
+    v.gameOver ? "Game over." :
+    !v.isYourTurn ? "" :
+    discardMode ? "Click a card to discard." :
+    playable.size ? "Click a card to play." : "";
+
+  // non-card actions (bidding)
+  const actions = $("actions"); actions.innerHTML = "";
+  legal.filter(c => c.kind==="pass" || c.kind==="orderUp" || c.kind==="callTrump").forEach(c => {
+    const b = document.createElement("button");
+    if (c.kind==="pass") { b.textContent="Pass"; b.className="secondary"; }
+    else if (c.kind==="orderUp") b.textContent = "Order up" + (c.alone?" (alone)":"");
+    else b.textContent = `Make ${SUIT[c.suit]} ${c.suit}` + (c.alone?" (alone)":"");
+    b.onclick = () => send({ type:"command", command:c });
+    actions.appendChild(b);
+  });
+}
+
+// ---- misc ----
+function log(line){ const d=document.createElement("div"); d.textContent=line; const box=$("log"); box.appendChild(d); box.scrollTop=box.scrollHeight; }
+
+$("joinBtn").onclick = () => {
+  const name = $("name").value.trim() || "Player";
+  const room = $("room").value.trim().toUpperCase();
+  $("joinErr").textContent = "";
+  connect(name, room);
+};
+$("startBtn").onclick = () => send({ type:"start" });
+$("name").addEventListener("keydown", e => { if (e.key==="Enter") $("joinBtn").click(); });
+$("room").addEventListener("keydown", e => { if (e.key==="Enter") $("joinBtn").click(); });
+</script>
+</body>
+</html>

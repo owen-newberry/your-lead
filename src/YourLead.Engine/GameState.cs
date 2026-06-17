@@ -1,0 +1,111 @@
+namespace YourLead.Engine;
+
+/// <summary>Where a hand currently is in its lifecycle (the State pattern's states).</summary>
+public enum Phase
+{
+    /// <summary>Round 1: players may order up the turned card or pass.</summary>
+    BiddingRound1,
+
+    /// <summary>Round 2: players may name a different suit or pass.</summary>
+    BiddingRound2,
+
+    /// <summary>The dealer, having been ordered up, must discard down to five cards.</summary>
+    DealerDiscard,
+
+    /// <summary>Trump is set; players are playing out the five tricks.</summary>
+    Playing,
+
+    /// <summary>The match is decided. No further commands are legal.</summary>
+    GameOver,
+}
+
+/// <summary>Match-level rules. Kept tiny for now; the roguelike layer will extend it.</summary>
+public sealed record MatchConfig(int PointsToWin = 10, bool StickTheDealer = true);
+
+/// <summary>One card sitting in the current trick, with who played it.</summary>
+public readonly record struct PlayedCard(Seat Seat, Card Card);
+
+/// <summary>
+/// The complete authoritative state of a match, including hidden information (every hand,
+/// the kitty). Treated as a value: <see cref="GameEngine.Apply"/> never mutates the state
+/// it is given — it clones, mutates the clone, and returns it. That keeps the engine a
+/// pure reducer while staying readable in C#.
+///
+/// Never hand a raw <see cref="GameState"/> to a client; project it through
+/// <see cref="GameView"/> first.
+/// </summary>
+public sealed class GameState
+{
+    // ---- Match ----
+    public required MatchConfig Config { get; init; }
+    public DeterministicRng Rng { get; set; } = new(1);
+    public int[] Scores { get; set; } = new int[2]; // indexed by (int)Team
+    public bool GameOver { get; set; }
+    public Team? Winner { get; set; }
+
+    // ---- Hand ----
+    public int HandNumber { get; set; }
+    public Phase Phase { get; set; }
+    public Seat Dealer { get; set; }
+    public Seat ToAct { get; set; }
+    public List<Card>[] Hands { get; set; } = { new(), new(), new(), new() }; // by (int)Seat
+    public Card? UpCard { get; set; }
+    public List<Card> Kitty { get; set; } = new();
+
+    // ---- Bidding ----
+    public int BidsThisRound { get; set; }
+
+    // ---- Trump / makers ----
+    public Suit? Trump { get; set; }
+    public Seat? Maker { get; set; }
+    public Seat? AlonePlayer { get; set; }
+
+    // ---- Trick play ----
+    public List<PlayedCard> CurrentTrick { get; set; } = new();
+    public Seat TrickLeader { get; set; }
+    public int TricksPlayed { get; set; }
+    public int[] TricksWon { get; set; } = new int[2]; // by (int)Team, reset each hand
+
+    public bool IsAlone => AlonePlayer is not null;
+
+    /// <summary>Whether a seat is sitting this hand out (the alone player's partner).</summary>
+    public bool IsSittingOut(Seat seat) => AlonePlayer is Seat a && a.Partner() == seat;
+
+    /// <summary>The next seat clockwise that is actually playing this hand.</summary>
+    public Seat NextActive(Seat from)
+    {
+        var s = from.Next();
+        while (IsSittingOut(s)) s = s.Next();
+        return s;
+    }
+
+    public GameState Clone() => new()
+    {
+        Config = Config,
+        Rng = Rng.Clone(),
+        Scores = (int[])Scores.Clone(),
+        GameOver = GameOver,
+        Winner = Winner,
+        HandNumber = HandNumber,
+        Phase = Phase,
+        Dealer = Dealer,
+        ToAct = ToAct,
+        Hands = new[]
+        {
+            new List<Card>(Hands[0]),
+            new List<Card>(Hands[1]),
+            new List<Card>(Hands[2]),
+            new List<Card>(Hands[3]),
+        },
+        UpCard = UpCard,
+        Kitty = new List<Card>(Kitty),
+        BidsThisRound = BidsThisRound,
+        Trump = Trump,
+        Maker = Maker,
+        AlonePlayer = AlonePlayer,
+        CurrentTrick = new List<PlayedCard>(CurrentTrick),
+        TrickLeader = TrickLeader,
+        TricksPlayed = TricksPlayed,
+        TricksWon = (int[])TricksWon.Clone(),
+    };
+}

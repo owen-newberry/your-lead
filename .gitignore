@@ -1,0 +1,17 @@
+# .NET build output
+bin/
+obj/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+
+# Test results
+[Tt]est[Rr]esults/
+*.trx
+
+# OS
+.DS_Store
+Thumbs.db
