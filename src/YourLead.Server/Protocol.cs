@@ -37,6 +37,7 @@ public record CommandDto(string Kind, string? Suit = null, bool Alone = false, C
         // Shop is not yet wired into the server's per-player netcode (DESIGN.md §9 step 5);
         // the harness drives it for now. Serialized here so a stray legal-command list never throws.
         BuyUpgrade b => new("buyUpgrade", Upgrade: b.Id?.ToString()),
+        RerollShop => new("rerollShop"),
         _ => throw new ArgumentOutOfRangeException(nameof(c)),
     };
 
@@ -48,17 +49,40 @@ public record CommandDto(string Kind, string? Suit = null, bool Alone = false, C
         "discard" => new Discard(Card!.ToCard()),
         "playCard" => new PlayCard(Card!.ToCard()),
         "buyUpgrade" => new BuyUpgrade(Upgrade is null ? null : Enum.Parse<UpgradeId>(Upgrade)),
+        "rerollShop" => new RerollShop(),
         _ => throw new ArgumentException($"Unknown command kind '{Kind}'."),
     };
 }
 
 public record PlayedCardDto(string Seat, CardDto Card);
 
+/// <summary>An upgrade with its catalog metadata, so the client can render rich shop/HUD cards.</summary>
+public record UpgradeDto(string Id, string Name, string Description, int Cost,
+    string Tier, string Target, string Duration, int Level, int MaxLevel)
+{
+    /// <summary>An owned upgrade (Cost is the base; Level is what the team holds).</summary>
+    public static UpgradeDto FromOwned(OwnedUpgrade o)
+    {
+        var d = UpgradeCatalog.Get(o.Id);
+        return new UpgradeDto(d.Id.ToString(), d.Name, d.Description, d.Cost,
+            d.Tier.ToString(), d.Target.ToString(), d.Duration.ToString(), o.Level, UpgradeCatalog.MaxLevel(o.Id));
+    }
+
+    /// <summary>A shop offer (Cost is the price right now for the shopping team).</summary>
+    public static UpgradeDto FromShop(ShopItem it)
+    {
+        var d = UpgradeCatalog.Get(it.Id);
+        return new UpgradeDto(d.Id.ToString(), d.Name, d.Description, it.Cost,
+            d.Tier.ToString(), d.Target.ToString(), d.Duration.ToString(), it.Level, it.MaxLevel);
+    }
+}
+
 /// <summary>One seat's redacted view, ready to render on the client.</summary>
 public record ViewDto(
     string Phase,
     int HandNumber,
     string Dealer,
+    string NextDealer,
     string ToAct,
     bool IsYourTurn,
     string You,
@@ -74,12 +98,19 @@ public record ViewDto(
     int[] Scores,
     bool GameOver,
     string? Winner,
-    List<CommandDto> LegalMoves)
+    List<CommandDto> LegalMoves,
+    int HandNumberOf,
+    int[] Marks,
+    List<List<UpgradeDto>> OwnedUpgrades,
+    List<UpgradeDto>? ShopOffer,
+    int ShopRerollCost,
+    string? TrickWinner = null)
 {
     public static ViewDto From(GameView v) => new(
         Phase: v.Phase.ToString(),
         HandNumber: v.HandNumber,
         Dealer: v.Dealer.ToString(),
+        NextDealer: v.NextDealer.ToString(),
         ToAct: v.ToAct.ToString(),
         IsYourTurn: v.IsYourTurn,
         You: v.Viewer.ToString(),
@@ -95,7 +126,12 @@ public record ViewDto(
         Scores: v.Scores.ToArray(),
         GameOver: v.GameOver,
         Winner: v.Winner?.ToString(),
-        LegalMoves: v.LegalCommands.Select(CommandDto.From).ToList());
+        LegalMoves: v.LegalCommands.Select(CommandDto.From).ToList(),
+        HandNumberOf: v.HandsToPlay,
+        Marks: v.Marks.ToArray(),
+        OwnedUpgrades: v.OwnedUpgrades.Select(team => team.Select(UpgradeDto.FromOwned).ToList()).ToList(),
+        ShopOffer: v.ShopOffer?.Select(UpgradeDto.FromShop).ToList(),
+        ShopRerollCost: v.ShopRerollCost);
 }
 
 public record LobbyPlayerDto(string Seat, string Name, bool IsBot, bool IsYou);

@@ -5,59 +5,81 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Your Lead — Euchre</title>
 <style>
-  :root { --green:#0b6b3a; --green-d:#084e2a; --ink:#1c1c1c; --gold:#e8c34a; }
+  :root { --gold:#e8c34a; }
   * { box-sizing: border-box; }
-  body {
-    margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    background:#0d2b1d; color:#f2f2f2; min-height:100vh;
-  }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background:#0d2b1d; color:#f2f2f2; min-height:100vh; }
   h1 { margin:0 0 .2em; font-size:1.6rem; letter-spacing:.5px; }
   .muted { color:#9fc7b0; }
-  button {
-    font:inherit; padding:.55em 1em; border:0; border-radius:8px; cursor:pointer;
-    background:var(--gold); color:#222; font-weight:600;
-  }
+  button { font:inherit; padding:.55em 1em; border:0; border-radius:8px; cursor:pointer;
+    background:var(--gold); color:#222; font-weight:600; }
   button.secondary { background:#2a5c43; color:#fff; }
   button:disabled { opacity:.4; cursor:not-allowed; }
-  input {
-    font:inherit; padding:.55em .7em; border-radius:8px; border:1px solid #2a5c43;
-    background:#0d3322; color:#fff;
-  }
-  .panel { background:rgba(0,0,0,.25); border-radius:14px; padding:1.2rem 1.4rem; }
-  .wrap { max-width:980px; margin:0 auto; padding:1.2rem; }
+  input { font:inherit; padding:.55em .7em; border-radius:8px; border:1px solid #2a5c43;
+    background:#0d3322; color:#fff; }
+  .panel { background:rgba(0,0,0,.25); border-radius:14px; padding:1.1rem 1.3rem; }
+  .wrap { max-width:1000px; margin:0 auto; padding:1.2rem; }
   .row { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; }
   .col { display:flex; flex-direction:column; gap:.5rem; }
   .hidden { display:none !important; }
 
   /* cards */
-  .card {
-    width:56px; height:78px; border-radius:8px; background:#fafafa; color:#111;
-    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.3rem;
-    box-shadow:0 2px 6px rgba(0,0,0,.4); user-select:none;
-  }
+  .card { width:52px; height:74px; border-radius:8px; background:#fafafa; color:#111;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.25rem;
+    box-shadow:0 2px 6px rgba(0,0,0,.4); user-select:none; }
   .card.red { color:#c01818; }
   .card.back { background:repeating-linear-gradient(45deg,#1d4b8f,#1d4b8f 6px,#163a70 6px,#163a70 12px); color:transparent; }
   .card.mini { width:40px; height:56px; font-size:1rem; }
-  .card.play { cursor:pointer; outline:2px solid transparent; transition:transform .08s; }
-  .card.play:hover { transform:translateY(-8px); outline-color:var(--gold); }
-  .hand { display:flex; gap:.5rem; flex-wrap:wrap; }
+  /* playable cards sit raised + outlined so they're obvious; lift more on hover */
+  .card.play { cursor:pointer; transform:translateY(-14px); outline:2px solid var(--gold); transition:transform .1s; }
+  .card.play:hover { transform:translateY(-24px); }
+  .hand { display:flex; gap:.5rem; flex-wrap:wrap; padding-top:14px; }
+  .kitty { display:flex; gap:.35rem; }
 
-  .seatbox { background:rgba(0,0,0,.2); border-radius:10px; padding:.5rem .7rem; min-width:120px; }
-  .seatbox.turn { outline:2px solid var(--gold); }
-  .seatbox.you { background:rgba(232,195,74,.12); }
   .badge { font-size:.7rem; padding:.1em .5em; border-radius:6px; background:#2a5c43; }
   .badge.ns { background:#1d4b8f; } .badge.ew { background:#8f2d1d; }
+  .scorebar { display:flex; gap:1.2rem; font-size:1.05rem; align-items:center; flex-wrap:wrap; }
+  .scorebar b { color:var(--gold); } .marks { color:#ffe08a; }
 
-  .trick { min-height:90px; display:flex; gap:1rem; align-items:center; justify-content:center;
-           background:rgba(0,0,0,.18); border-radius:12px; padding:1rem; }
-  .scorebar { display:flex; gap:1.5rem; font-size:1.1rem; }
-  .scorebar b { color:var(--gold); }
+  /* directional table */
+  #table { display:grid; grid-template-columns:1fr 1fr 1fr; grid-template-rows:auto auto auto;
+    grid-template-areas: ". top ." "left center right" ". bottom ."; gap:.5rem; min-height:300px; }
+  .station { display:flex; flex-direction:column; align-items:center; gap:.35rem; padding:.4rem;
+    border-radius:10px; }
+  .station.turn { outline:2px solid var(--gold); background:rgba(232,195,74,.10); }
+  .station.winner { outline:2px solid #5fd06b; background:rgba(95,208,107,.14); }
+  #st-top{grid-area:top;} #st-left{grid-area:left;} #st-right{grid-area:right;}
+  #st-bottom{grid-area:bottom;} #st-center{grid-area:center;}
+  .station .who { font-weight:700; font-size:.95rem; }
+  .station .sub { font-size:.7rem; }
+  .playzone { min-height:60px; display:flex; align-items:center; justify-content:center; }
+  #st-center { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.3rem; }
+  .countpill { font-size:.75rem; color:#bfe0cd; }
 
-  #log { height:160px; overflow:auto; background:#06190f; border-radius:10px; padding:.6rem .8rem;
-         font-size:.85rem; line-height:1.5; }
-  #log div:nth-child(odd) { color:#cfe9da; }
-  .turnNote { font-weight:700; color:var(--gold); }
-  .err { color:#ffb3b3; }
+  @keyframes inTop { from{transform:translateY(-44px);opacity:0} to{transform:none;opacity:1} }
+  @keyframes inBottom { from{transform:translateY(44px);opacity:0} to{transform:none;opacity:1} }
+  @keyframes inLeft { from{transform:translateX(-50px);opacity:0} to{transform:none;opacity:1} }
+  @keyframes inRight { from{transform:translateX(50px);opacity:0} to{transform:none;opacity:1} }
+  .enter-top{animation:inTop .25s ease-out;} .enter-bottom{animation:inBottom .25s ease-out;}
+  .enter-left{animation:inLeft .25s ease-out;} .enter-right{animation:inRight .25s ease-out;}
+
+  /* your-turn banner */
+  #turnBanner { background:var(--gold); color:#222; font-weight:800; text-align:center;
+    padding:.5rem; border-radius:10px; letter-spacing:1px; animation:pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(232,195,74,.6)} 50%{box-shadow:0 0 0 8px rgba(232,195,74,0)} }
+
+  /* upgrades */
+  .upg { background:#0f3a26; border:1px solid #2a5c43; border-radius:10px; padding:.6rem .8rem;
+    max-width:230px; display:flex; flex-direction:column; gap:.35rem; }
+  .upg .name{font-weight:700;} .upg .desc{font-size:.78rem;color:#bfe0cd;} .upg .cost{color:var(--gold);font-weight:700;}
+  .upg.sabotage{border-color:#8f2d1d;background:#3a1612;}
+  .owned-badge{font-size:.7rem;padding:.12em .55em;border-radius:6px;background:#0f3a26;border:1px solid #2a5c43;margin-right:.3rem;}
+  .owned-badge.sab{background:#3a1612;border-color:#8f2d1d;}
+
+  #log, #chatBox { height:130px; overflow:auto; background:#06190f; border-radius:10px; padding:.5rem .7rem; font-size:.85rem; line-height:1.5; }
+  #log div:nth-child(odd){color:#cfe9da;}
+  #chatBox .who{color:var(--gold);font-weight:600;}
+  .err{color:#ffb3b3;}
 </style>
 </head>
 <body>
@@ -66,15 +88,10 @@
 
   <!-- JOIN -->
   <section id="join" class="panel col" style="max-width:420px;">
-    <label class="col">Your name
-      <input id="name" placeholder="e.g. Owen" maxlength="16" />
-    </label>
+    <label class="col">Your name <input id="name" placeholder="e.g. Owen" maxlength="16" /></label>
     <label class="col">Room code <span class="muted">(blank = create new)</span>
-      <input id="room" placeholder="ABCD" maxlength="8" style="text-transform:uppercase;" />
-    </label>
-    <div class="row">
-      <button id="joinBtn">Join / Create</button>
-    </div>
+      <input id="room" placeholder="ABCD" maxlength="8" style="text-transform:uppercase;" /></label>
+    <div class="row"><button id="joinBtn">Join / Create</button></div>
     <div id="joinErr" class="err"></div>
   </section>
 
@@ -82,14 +99,12 @@
   <section id="lobby" class="panel col hidden">
     <div class="row" style="justify-content:space-between;">
       <h2 style="margin:0;">Lobby</h2>
-      <div>Room code: <b id="roomCode" style="font-size:1.3rem; letter-spacing:3px; color:var(--gold);"></b></div>
+      <div>Room code: <b id="roomCode" style="font-size:1.3rem;letter-spacing:3px;color:var(--gold);"></b></div>
     </div>
     <p class="muted">Share the room code with friends. Empty seats become bots when you start.</p>
     <div id="lobbyPlayers" class="col"></div>
-    <div class="row">
-      <button id="startBtn">Start game</button>
-      <span class="muted">North &amp; South are partners; East &amp; West are partners.</span>
-    </div>
+    <div class="row"><button id="startBtn">Start game</button>
+      <span class="muted">North &amp; South are partners; East &amp; West are partners.</span></div>
   </section>
 
   <!-- GAME -->
@@ -97,37 +112,63 @@
     <div class="panel">
       <div class="row" style="justify-content:space-between;">
         <div class="scorebar">
-          <span class="badge ns">NS</span> <b id="scoreNS">0</b>
-          <span class="badge ew">EW</span> <b id="scoreEW">0</b>
+          <span class="badge ns">NS</span> <b id="scoreNS">0</b> <span class="marks" id="marksNS">◆0</span>
+          <span class="badge ew">EW</span> <b id="scoreEW">0</b> <span class="marks" id="marksEW">◆0</span>
+          <span class="muted" id="handCount"></span>
         </div>
         <div id="trumpInfo" class="muted"></div>
-        <div id="turnInfo" class="turnNote"></div>
       </div>
+      <div class="row" id="ownedRow" style="margin-top:.5rem;font-size:.8rem;"></div>
     </div>
 
-    <div class="panel col">
-      <div id="opponents" class="row" style="justify-content:space-around;"></div>
-      <div class="row" style="justify-content:center; gap:2rem;">
-        <div class="col" style="align-items:center;">
-          <div class="muted" style="font-size:.8rem;">UP CARD</div>
+    <div id="turnBanner" class="hidden">▶ YOUR TURN</div>
+
+    <!-- SHOP -->
+    <section id="shop" class="panel col hidden">
+      <div class="row" style="justify-content:space-between;">
+        <b style="color:var(--gold);">🛒 Between-hand Shop</b>
+        <span class="muted" id="shopDealer"></span>
+        <span class="muted" id="shopNote"></span>
+      </div>
+      <div id="shopOffer" class="row"></div>
+      <div class="row" id="shopActions"></div>
+    </section>
+
+    <!-- TABLE -->
+    <div class="panel">
+      <div id="table">
+        <div class="station" id="st-top"></div>
+        <div class="station" id="st-left"></div>
+        <div id="st-center">
+          <div class="muted" style="font-size:.75rem;">UP CARD</div>
           <div id="upcard"></div>
+          <div id="kittyWrap" class="hidden col" style="align-items:center;">
+            <div class="muted" style="font-size:.7rem;">👁 KITTY</div><div id="kitty" class="kitty"></div></div>
+          <div id="centerNote" class="muted" style="font-size:.8rem;"></div>
         </div>
-        <div class="col" style="align-items:center; flex:1;">
-          <div class="muted" style="font-size:.8rem;">TRICK</div>
-          <div id="trick" class="trick"></div>
-        </div>
+        <div class="station" id="st-right"></div>
+        <div class="station" id="st-bottom"></div>
       </div>
     </div>
 
+    <!-- YOUR HAND + ACTIONS -->
     <div class="panel col">
       <div id="actions" class="row"></div>
       <div id="handNote" class="muted" style="font-size:.85rem;"></div>
       <div id="hand" class="hand"></div>
     </div>
 
-    <div class="panel col">
-      <div class="muted" style="font-size:.8rem;">LOG</div>
-      <div id="log"></div>
+    <div class="row" style="align-items:stretch;">
+      <div class="panel col" style="flex:1;min-width:280px;">
+        <div class="muted" style="font-size:.8rem;">LOG</div><div id="log"></div>
+      </div>
+      <div class="panel col" style="flex:1;min-width:280px;">
+        <div class="row"><span class="muted" style="font-size:.8rem;">🔒 TEAM CHAT</span>
+          <span class="muted" id="chatTeam" style="font-size:.75rem;"></span></div>
+        <div id="chatBox"></div>
+        <div class="row"><input id="chatInput" placeholder="Message your partner…" maxlength="300" style="flex:1;" />
+          <button id="chatSend" class="secondary">Send</button></div>
+      </div>
     </div>
   </section>
 </div>
@@ -136,152 +177,240 @@
 const SUIT = { Clubs:"♣", Diamonds:"♦", Hearts:"♥", Spades:"♠" };
 const RED = new Set(["Hearts","Diamonds"]);
 const $ = id => document.getElementById(id);
+const teamIdx = t => t === "NorthSouth" ? 0 : 1;
 
-let ws, mySeat = null, view = null;
+let ws, mySeat=null, view=null, currentRoom=null;
+let seatNames = {};       // seat -> {name,isBot}
+let prevYourTurn=false, lastPlayKey=null, lastTrickLen=0, audioCtx, turnTimerId=null;
+
+function startTurnTimer(sec){ stopTurnTimer(); let left=sec; setBanner(left);
+  turnTimerId=setInterval(()=>{ left--; if(left<=0){ setBanner(0); stopTurnTimer(); } else setBanner(left); },1000); }
+function stopTurnTimer(){ if(turnTimerId){ clearInterval(turnTimerId); turnTimerId=null; } }
+function setBanner(left){ $("turnBanner").textContent = left>0 ? `▶ YOUR TURN — auto-play in ${left}s` : "▶ YOUR TURN"; }
 
 // ---- connection ----
 function connect(name, room) {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ type:"join", name, room }));
+  const token = room ? localStorage.getItem("yl_token_"+room) : null;
+  ws.onopen = () => ws.send(JSON.stringify({ type:"join", name, room, token }));
   ws.onmessage = e => handle(JSON.parse(e.data));
-  ws.onclose = () => log("⚠️ Disconnected from server.");
+  ws.onclose = () => log("⚠️ Disconnected. Re-enter the room code to rejoin your seat.");
 }
-
-function send(obj){ ws && ws.readyState === 1 && ws.send(JSON.stringify(obj)); }
+function send(o){ ws && ws.readyState===1 && ws.send(JSON.stringify(o)); }
 
 function handle(m) {
   switch (m.type) {
-    case "joined": mySeat = m.seat; $("join").classList.add("hidden"); $("lobby").classList.remove("hidden");
-                   $("roomCode").textContent = m.room; break;
-    case "lobby":  renderLobby(m.lobby); break;
-    case "view":   view = m.view; $("lobby").classList.add("hidden"); $("game").classList.remove("hidden"); renderGame(); break;
-    case "log":    log(m.line); break;
-    case "error":  log("❌ " + m.message); break;
+    case "joined":
+      mySeat=m.seat; currentRoom=m.room;
+      if(m.token){ localStorage.setItem("yl_token_"+m.room, m.token); localStorage.setItem("yl_last_room", m.room); }
+      $("join").classList.add("hidden"); $("lobby").classList.remove("hidden"); $("roomCode").textContent=m.room;
+      break;
+    case "lobby": renderLobby(m.lobby); break;
+    case "seats": m.seats.forEach(s => seatNames[s.seat]={name:s.name,isBot:s.isBot}); if(view) renderGame(); break;
+    case "view": view=m.view; $("lobby").classList.add("hidden"); $("game").classList.remove("hidden"); renderGame(); break;
+    case "turnclock":
+      if(m.seat===mySeat && m.seconds>0) startTurnTimer(m.seconds);
+      else { stopTurnTimer(); $("turnBanner").textContent="▶ YOUR TURN"; }
+      break;
+    case "log": log(m.line); break;
+    case "chat": chat(m.from, m.text); break;
+    case "error": log("❌ "+m.message); break;
   }
 }
 
+// ---- helpers ----
+function nameOf(seat){ return (seatNames[seat] && seatNames[seat].name) || seat; }
+function rankShort(r){ return ({Nine:"9",Ten:"10",Jack:"J",Queen:"Q",King:"K",Ace:"A"})[r]; }
+function cardEl(c, cls=""){ const d=document.createElement("div");
+  d.className="card "+(RED.has(c.suit)?"red ":"")+cls;
+  d.textContent=(c.rank==="Ten"?"10":rankShort(c.rank))+SUIT[c.suit]; return d; }
+function backEl(){ const d=document.createElement("div"); d.className="card back mini"; return d; }
+function relStations(viewer){ const o=["North","East","South","West"], i=o.indexOf(viewer);
+  return { bottom:viewer, left:o[(i+1)%4], top:o[(i+2)%4], right:o[(i+3)%4] }; }
+
+function beep(freq=880){ try{
+  audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==="suspended") audioCtx.resume();
+  const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type="sine"; o.frequency.value=freq; o.connect(g); g.connect(audioCtx.destination);
+  const t=audioCtx.currentTime;
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.28,t+0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+0.4); o.start(t); o.stop(t+0.42);
+}catch(e){} }
+
 // ---- lobby ----
-function renderLobby(lobby) {
-  $("roomCode").textContent = lobby.room;
-  const box = $("lobbyPlayers"); box.innerHTML = "";
-  lobby.players.forEach(p => {
-    const div = document.createElement("div");
-    div.className = "seatbox" + (p.isYou ? " you" : "");
-    const team = (p.seat === "North" || p.seat === "South") ? "ns" : "ew";
-    div.innerHTML = `<span class="badge ${team}">${p.seat}</span> ${p.name}${p.isBot ? " 🤖" : ""}${p.isYou ? " (you)" : ""}`;
+function renderLobby(lobby){
+  $("roomCode").textContent=lobby.room;
+  const box=$("lobbyPlayers"); box.innerHTML="";
+  lobby.players.forEach(p=>{
+    const div=document.createElement("div"); div.className="row";
+    const team=(p.seat==="North"||p.seat==="South")?"ns":"ew";
+    div.innerHTML=`<span class="badge ${team}">${p.seat}</span> ${p.name}${p.isBot?" 🤖":""}${p.isYou?" (you)":""}`;
     box.appendChild(div);
   });
-  $("startBtn").disabled = !lobby.canStart;
+  $("startBtn").disabled=!lobby.canStart;
 }
 
 // ---- game ----
-function cardEl(c, cls="") {
-  const d = document.createElement("div");
-  d.className = "card " + (RED.has(c.suit) ? "red " : "") + cls;
-  d.textContent = c.rank === "Ten" ? "10" + SUIT[c.suit] : rankShort(c.rank) + SUIT[c.suit];
-  return d;
-}
-function rankShort(r){ return ({Nine:"9",Ten:"10",Jack:"J",Queen:"Q",King:"K",Ace:"A"})[r]; }
-function backEl(n){ const d=document.createElement("div"); d.className="card back mini"; d.textContent=n; return d; }
+function renderGame(){
+  const v=view;
+  $("scoreNS").textContent=v.scores[0]; $("scoreEW").textContent=v.scores[1];
+  $("marksNS").textContent="◆"+v.marks[0]; $("marksEW").textContent="◆"+v.marks[1];
+  $("handCount").textContent=`Hand ${v.handNumber} / ${v.handNumberOf}`;
+  $("chatTeam").textContent=`(${v.yourTeam})`;
+  $("trumpInfo").textContent=v.trump?`Trump: ${SUIT[v.trump]} ${v.trump}`+(v.maker?` · made by ${nameOf(v.maker)}`:""):"Bidding…";
 
-function renderGame() {
-  const v = view;
-  $("scoreNS").textContent = v.scores[0];
-  $("scoreEW").textContent = v.scores[1];
-  $("trumpInfo").textContent = v.trump ? `Trump: ${SUIT[v.trump]} ${v.trump}` + (v.maker ? ` · made by ${v.maker}` : "") : `Bidding…`;
-  const yourTricks = v.tricksWon[v.yourTeam === "NorthSouth" ? 0 : 1];
+  // your-turn banner + sound
+  const myTurn = v.isYourTurn && !v.gameOver;
+  $("turnBanner").classList.toggle("hidden", !myTurn);
+  if(!myTurn) stopTurnTimer();
+  if(myTurn && !prevYourTurn) beep();
+  prevYourTurn = myTurn;
 
-  if (v.gameOver) $("turnInfo").innerHTML = `🏆 ${v.winner} wins!`;
-  else $("turnInfo").innerHTML = v.isYourTurn ? "▶ Your turn" : `Waiting on ${v.toAct}…`;
-
-  // opponents / partners
-  const opp = $("opponents"); opp.innerHTML = "";
-  ["North","East","South","West"].forEach(seat => {
-    if (seat === v.you) return;
-    const count = v.opponentCardCounts[seat] ?? 0;
-    const box = document.createElement("div");
-    box.className = "seatbox" + (v.toAct === seat && !v.gameOver ? " turn" : "");
-    const team = (seat==="North"||seat==="South") ? "ns":"ew";
-    const rel = seat === relPartner(v.you) ? "partner" : "opponent";
-    let tags = `<span class="badge ${team}">${seat}</span> <span class="muted">${rel}</span>`;
-    if (v.dealer === seat) tags += " 🃏";
-    if (v.alonePlayer === seat) tags += " <b>ALONE</b>";
-    box.innerHTML = tags;
-    const row = document.createElement("div"); row.className="row"; row.style.marginTop=".4rem";
-    for (let i=0;i<count;i++) row.appendChild(backEl(""));
-    box.appendChild(row);
-    opp.appendChild(box);
-  });
-
-  // up card
-  $("upcard").innerHTML = "";
-  if (v.upCard) $("upcard").appendChild(cardEl(v.upCard, "mini"));
-  else $("upcard").innerHTML = '<span class="muted">—</span>';
-
-  // current trick
-  const trick = $("trick"); trick.innerHTML = "";
-  if (v.currentTrick.length === 0) trick.innerHTML = '<span class="muted">empty</span>';
-  v.currentTrick.forEach(pc => {
-    const wrap = document.createElement("div"); wrap.className="col"; wrap.style.alignItems="center";
-    wrap.innerHTML = `<div class="muted" style="font-size:.75rem;">${pc.seat}</div>`;
-    wrap.appendChild(cardEl(pc.card, "mini"));
-    trick.appendChild(wrap);
-  });
-
+  renderOwned(v);
+  renderTable(v);
+  renderShop(v);
   renderHandAndActions(v);
-  $("turnInfo").title = `You are ${v.you} (${v.yourTeam}) · your tricks this hand: ${yourTricks}`;
 }
 
-function relPartner(seat){ return ({North:"South",South:"North",East:"West",West:"East"})[seat]; }
-
-function renderHandAndActions(v) {
-  const legal = v.isYourTurn ? v.legalMoves : [];
-  const playable = new Map();   // text -> command  (for playCard)
-  const discardMode = legal.some(c => c.kind === "discard");
-  legal.filter(c=>c.kind==="playCard").forEach(c => playable.set(c.card.text, c));
-
-  // hand
-  const hand = $("hand"); hand.innerHTML = "";
-  v.yourHand.forEach(c => {
-    const isPlay = playable.has(c.text);
-    const el = cardEl(c, isPlay || discardMode ? "play" : "");
-    if (isPlay) el.onclick = () => send({ type:"command", command: playable.get(c.text) });
-    else if (discardMode) el.onclick = () => send({ type:"command", command: { kind:"discard", card:c } });
-    hand.appendChild(el);
-  });
-
-  // note
-  $("handNote").textContent =
-    v.gameOver ? "Game over." :
-    !v.isYourTurn ? "" :
-    discardMode ? "Click a card to discard." :
-    playable.size ? "Click a card to play." : "";
-
-  // non-card actions (bidding)
-  const actions = $("actions"); actions.innerHTML = "";
-  legal.filter(c => c.kind==="pass" || c.kind==="orderUp" || c.kind==="callTrump").forEach(c => {
-    const b = document.createElement("button");
-    if (c.kind==="pass") { b.textContent="Pass"; b.className="secondary"; }
-    else if (c.kind==="orderUp") b.textContent = "Order up" + (c.alone?" (alone)":"");
-    else b.textContent = `Make ${SUIT[c.suit]} ${c.suit}` + (c.alone?" (alone)":"");
-    b.onclick = () => send({ type:"command", command:c });
-    actions.appendChild(b);
+function renderOwned(v){
+  const row=$("ownedRow"); row.innerHTML="";
+  [["NS",0],["EW",1]].forEach(([label,i])=>{
+    const span=document.createElement("span"); span.style.marginRight="1.2rem";
+    span.innerHTML=`<span class="badge ${i===0?'ns':'ew'}">${label}</span> `;
+    const list=v.ownedUpgrades[i]||[];
+    if(list.length===0) span.innerHTML+='<span class="muted" style="font-size:.75rem;">no upgrades</span>';
+    list.forEach(u=>{ const b=document.createElement("span");
+      b.className="owned-badge"+(u.target==="OpponentTeam"?" sab":"");
+      b.textContent=u.name+(u.level>1?` Lv${u.level}`:""); b.title=u.description;
+      span.appendChild(b); });
+    row.appendChild(span);
   });
 }
 
-// ---- misc ----
-function log(line){ const d=document.createElement("div"); d.textContent=line; const box=$("log"); box.appendChild(d); box.scrollTop=box.scrollHeight; }
+function renderTable(v){
+  const pos=relStations(v.you);
+  const trickBySeat={}; v.currentTrick.forEach(pc=>trickBySeat[pc.seat]=pc.card);
 
-$("joinBtn").onclick = () => {
-  const name = $("name").value.trim() || "Player";
-  const room = $("room").value.trim().toUpperCase();
-  $("joinErr").textContent = "";
-  connect(name, room);
-};
-$("startBtn").onclick = () => send({ type:"start" });
-$("name").addEventListener("keydown", e => { if (e.key==="Enter") $("joinBtn").click(); });
-$("room").addEventListener("keydown", e => { if (e.key==="Enter") $("joinBtn").click(); });
+  // newest played card → animate once
+  let newestKey=null;
+  if(v.currentTrick.length>0){ const last=v.currentTrick[v.currentTrick.length-1]; newestKey=last.seat+"|"+last.card.text; }
+  if(v.currentTrick.length < lastTrickLen) lastPlayKey=null; // trick cleared
+  lastTrickLen=v.currentTrick.length;
+
+  $("centerNote").textContent = v.gameOver ? "" : v.trickWinner ? `Trick → ${nameOf(v.trickWinner)}` : (v.isYourTurn ? "" : `Waiting on ${nameOf(v.toAct)}…`);
+  $("upcard").innerHTML=""; if(v.upCard) $("upcard").appendChild(cardEl(v.upCard,"mini")); else $("upcard").innerHTML='<span class="muted">—</span>';
+
+  // kitty peek
+  if(v.visibleKitty && v.visibleKitty.length){ $("kittyWrap").classList.remove("hidden");
+    const k=$("kitty"); k.innerHTML=""; v.visibleKitty.forEach(c=>k.appendChild(cardEl(c,"mini"))); }
+  else $("kittyWrap").classList.add("hidden");
+
+  for(const [slot,seat] of Object.entries(pos)){
+    const el=$("st-"+slot); el.className="station"+(v.toAct===seat&&!v.gameOver?" turn":"")+(v.trickWinner===seat?" winner":"");
+    const team=(seat==="North"||seat==="South")?"ns":"ew";
+    const rel = seat===v.you ? "you" : (seat===pos.top?"partner":"opponent");
+    let sub=rel;
+    if(v.dealer===seat) sub+=" · 🃏dealer";
+    if(v.alonePlayer===seat) sub+=" · ALONE";
+    el.innerHTML=`<div class="who"><span class="badge ${team}">${seat[0]}</span> ${nameOf(seat)}</div>
+                  <div class="sub muted">${sub}</div>`;
+    const zone=document.createElement("div"); zone.className="playzone";
+    if(trickBySeat[seat]){
+      const ce=cardEl(trickBySeat[seat]);
+      const key=seat+"|"+trickBySeat[seat].text;
+      if(key===newestKey && key!==lastPlayKey){ ce.classList.add("enter-"+slot); lastPlayKey=key; }
+      zone.appendChild(ce);
+    } else if(seat!==v.you){
+      const cnt=v.opponentCardCounts[seat]??0;
+      if(cnt>0){ const b=backEl(); zone.appendChild(b); const pill=document.createElement("span");
+        pill.className="countpill"; pill.textContent="×"+cnt; zone.appendChild(pill); }
+    }
+    el.appendChild(zone);
+  }
+}
+
+// ---- shop ----
+function renderShop(v){
+  const shop=$("shop");
+  if(v.phase!=="Shop"){ shop.classList.add("hidden"); return; }
+  shop.classList.remove("hidden");
+  $("shopDealer").textContent="Next to deal: "+nameOf(v.nextDealer);
+  const offerBox=$("shopOffer"); offerBox.innerHTML="";
+  const actions=$("shopActions"); actions.innerHTML="";
+
+  if(!v.shopOffer){ $("shopNote").textContent="Opponents are shopping…"; return; }
+
+  const buyable=new Map(); let canSkip=false, canReroll=false;
+  (v.isYourTurn?v.legalMoves:[]).forEach(c=>{
+    if(c.kind==="buyUpgrade"){ if(c.upgrade) buyable.set(c.upgrade,c); else canSkip=true; }
+    else if(c.kind==="rerollShop") canReroll=true;
+  });
+
+  v.shopOffer.forEach(u=>{
+    const card=document.createElement("div"); card.className="upg"+(u.target==="OpponentTeam"?" sabotage":"");
+    const lvl = u.maxLevel>1 ? `<div class="muted" style="font-size:.7rem;">${u.level>0?`Lv ${u.level} → ${u.level+1}`:"new"} · max ${u.maxLevel}</div>` : "";
+    card.innerHTML=`<div class="name">${u.name}</div><div class="desc">${u.description}</div>${lvl}<div class="cost">◆ ${u.cost}</div>`;
+    if(v.isYourTurn){ const b=document.createElement("button"); const ok=buyable.has(u.id);
+      b.textContent=ok?"Buy":(myMarks(v)<u.cost?"Too expensive":"Owned"); b.disabled=!ok;
+      b.onclick=()=>send({type:"command",command:buyable.get(u.id)}); card.appendChild(b); }
+    offerBox.appendChild(card);
+  });
+
+  if(v.isYourTurn){
+    $("shopNote").textContent=`Your turn to shop — ◆${myMarks(v)} Marks.`;
+    if(canReroll){ const r=document.createElement("button"); r.className="secondary";
+      r.textContent=`🔄 Reroll (◆${v.shopRerollCost})`; r.onclick=()=>send({type:"command",command:{kind:"rerollShop"}});
+      actions.appendChild(r); }
+    const skip=document.createElement("button"); skip.className="secondary"; skip.textContent="Skip / Done";
+    skip.disabled=!canSkip; skip.onclick=()=>send({type:"command",command:{kind:"buyUpgrade"}}); actions.appendChild(skip);
+  } else { $("shopNote").textContent="Your partner is choosing — advise them in team chat."; }
+}
+function myMarks(v){ return v.marks[teamIdx(v.yourTeam)]; }
+
+// ---- hand + bidding ----
+function renderHandAndActions(v){
+  const legal=v.isYourTurn?v.legalMoves:[];
+  const playable=new Map(); const discardMode=legal.some(c=>c.kind==="discard");
+  legal.filter(c=>c.kind==="playCard").forEach(c=>playable.set(c.card.text,c));
+
+  const hand=$("hand"); hand.innerHTML="";
+  v.yourHand.forEach(c=>{ const isPlay=playable.has(c.text);
+    const el=cardEl(c,isPlay||discardMode?"play":"");
+    if(isPlay) el.onclick=()=>send({type:"command",command:playable.get(c.text)});
+    else if(discardMode) el.onclick=()=>send({type:"command",command:{kind:"discard",card:c}});
+    hand.appendChild(el); });
+
+  $("handNote").textContent = v.gameOver?"Game over.": v.phase==="Shop"?"":!v.isYourTurn?"":
+    discardMode?"Click a card to discard.": playable.size?"Click a card to play.":"";
+
+  const actions=$("actions"); actions.innerHTML="";
+  legal.filter(c=>c.kind==="pass"||c.kind==="orderUp"||c.kind==="callTrump").forEach(c=>{
+    const b=document.createElement("button");
+    if(c.kind==="pass"){ b.textContent="Pass"; b.className="secondary"; }
+    else if(c.kind==="orderUp") b.textContent="Order up"+(c.alone?" (alone)":"");
+    else b.textContent=`Make ${SUIT[c.suit]} ${c.suit}`+(c.alone?" (alone)":"");
+    b.onclick=()=>send({type:"command",command:c}); actions.appendChild(b);
+  });
+}
+
+// ---- log + chat ----
+function log(line){ const d=document.createElement("div"); d.textContent=line; const b=$("log"); b.appendChild(d); b.scrollTop=b.scrollHeight; }
+function chat(from,text){ const d=document.createElement("div");
+  d.innerHTML=`<span class="who">${esc(from)}:</span> ${esc(text)}`; const b=$("chatBox"); b.appendChild(d); b.scrollTop=b.scrollHeight; }
+function esc(s){ return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function sendChat(){ const i=$("chatInput"); const t=i.value.trim(); if(t){ send({type:"chat",text:t}); i.value=""; } }
+
+$("joinBtn").onclick=()=>{ beep(0); // unlock audio on user gesture
+  const name=$("name").value.trim()||"Player"; const room=$("room").value.trim().toUpperCase();
+  $("joinErr").textContent=""; connect(name,room); };
+$("startBtn").onclick=()=>send({type:"start"});
+$("chatSend").onclick=sendChat;
+$("name").addEventListener("keydown",e=>{ if(e.key==="Enter") $("joinBtn").click(); });
+$("room").addEventListener("keydown",e=>{ if(e.key==="Enter") $("joinBtn").click(); });
+$("chatInput").addEventListener("keydown",e=>{ if(e.key==="Enter") sendChat(); });
+$("room").value = localStorage.getItem("yl_last_room") || "";
 </script>
 </body>
 </html>

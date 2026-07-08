@@ -137,7 +137,8 @@ static void PrintHandSummary(GameState s)
 static string OwnedText(GameState s, Team team) =>
     s.OwnedUpgrades[(int)team].Count == 0
         ? "(none)"
-        : string.Join(", ", s.OwnedUpgrades[(int)team].Select(u => UpgradeCatalog.Get(u).Name));
+        : string.Join(", ", s.OwnedUpgrades[(int)team]
+            .Select(kv => UpgradeCatalog.Get(kv.Key).Name + (kv.Value > 1 ? $" Lv{kv.Value}" : "")));
 
 static string Describe(GameEvent ev, Seat actor) => ev switch
 {

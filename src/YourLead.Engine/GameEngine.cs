@@ -73,15 +73,16 @@ public static class GameEngine
 
             case Phase.Shop:
                 var actingTeam = s.ShopTeamToAct!.Value;
-                list.Add(new BuyUpgrade(null));
+                list.Add(new BuyUpgrade(null)); // skip / done
                 foreach (var id in s.ShopOffer!)
                 {
-                    var def = UpgradeCatalog.Get(id);
-                    bool alreadyOwned = def.Duration == UpgradeDuration.Permanent
-                        && s.OwnedUpgrades[(int)actingTeam].Contains(id);
-                    if (!alreadyOwned && s.Marks[(int)actingTeam] >= def.Cost)
+                    int level = s.Level(actingTeam, id);
+                    if (level >= UpgradeCatalog.MaxLevel(id)) continue;
+                    if (s.Marks[(int)actingTeam] >= UpgradeCatalog.PurchaseCost(id, s.HandNumber, level))
                         list.Add(new BuyUpgrade(id));
                 }
+                if (s.Marks[(int)actingTeam] >= RerollCost(s))
+                    list.Add(new RerollShop());
                 break;
         }
         return list;
@@ -266,15 +267,17 @@ public static class GameEngine
         // Marks economy (DESIGN.md §4.1): +1 per trick, +1 more if won with a bower,
         // each amplified by that team's permanent Trinkets.
         int trickMarks = 1;
-        if (s.OwnedUpgrades[(int)winningTeam].Contains(UpgradeId.TrickHoarder)) trickMarks++;
+        trickMarks += s.Level(winningTeam, UpgradeId.TrickHoarder);
 
         bool wonWithBower = TrumpRules.IsRightBower(winningCard, s.Trump.Value)
             || TrumpRules.IsLeftBower(winningCard, s.Trump.Value);
         if (wonWithBower)
         {
             trickMarks++;
-            if (s.OwnedUpgrades[(int)winningTeam].Contains(UpgradeId.BowerBonus)) trickMarks++;
+            trickMarks += s.Level(winningTeam, UpgradeId.BowerBonus);
         }
+        if (TrumpRules.IsTrump(winningCard, s.Trump.Value))
+            trickMarks += s.Level(winningTeam, UpgradeId.Sharpshooter);
         Award(s, winningTeam, trickMarks, wonWithBower ? "trick won with a bower" : "trick won", events);
 
         if (s.TricksPlayed == 5)
@@ -352,17 +355,48 @@ public static class GameEngine
         if (euchred) Award(s, scoringTeam, 3, "euchre", events); // scoringTeam == defenders here
         Award(s, scoringTeam.Other(), 1, "losing-side consolation", events);
 
-        if (s.Scores[(int)scoringTeam] >= s.Config.PointsToWin)
+        // Permanent self-build trinkets (DESIGN.md §4.2), scaled by their level.
+        var handLoser = scoringTeam.Other();
+        if (!euchred && s.Level(makers, UpgradeId.CallersEdge) is > 0 and var ce)
+            Award(s, makers, 2 * ce, "Caller's Edge", events);
+        if (euchred && s.Level(scoringTeam, UpgradeId.Spoiler) is > 0 and var sp)
+            Award(s, scoringTeam, 2 * sp, "Spoiler", events);
+        if (march && alone && !euchred && s.Level(makers, UpgradeId.LonerBounty) is > 0 and var lb)
+            Award(s, makers, 3 * lb, "Loner's Bounty", events);
+        if (s.Level(scoringTeam, UpgradeId.TipJar) is > 0 and var tj)
+            Award(s, scoringTeam, 1 * tj, "Tip Jar", events);
+        if (s.Level(handLoser, UpgradeId.Sandbagger) is > 0 and var sb)
+            Award(s, handLoser, 1 * sb, "Sandbagger", events);
+
+        // Patron pays both teams that own it, every hand.
+        foreach (var t in new[] { Team.NorthSouth, Team.EastWest })
+            if (s.Level(t, UpgradeId.Patron) is > 0 and var pa)
+                Award(s, t, pa, "Patron", events);
+
+        if (IsMatchOver(s))
         {
+            // Winner is whoever leads on cumulative points (guaranteed un-tied here).
+            var winner = s.Scores[0] >= s.Scores[1] ? Team.NorthSouth : Team.EastWest;
             s.GameOver = true;
-            s.Winner = scoringTeam;
+            s.Winner = winner;
             s.Phase = Phase.GameOver;
-            events.Add(new GameEnded(scoringTeam));
+            events.Add(new GameEnded(winner));
             return;
         }
 
         EnterShop(s, events);
     }
+
+    /// <summary>
+    /// Has the match been decided? For <see cref="MatchFormat.FixedHands"/> the scheduled
+    /// hands must be played AND the score must not be tied — a tie triggers sudden-death
+    /// hands (each hand awards points to exactly one team, so a tie always breaks next hand).
+    /// </summary>
+    private static bool IsMatchOver(GameState s) => s.Config.Format switch
+    {
+        MatchFormat.RaceToPoints => s.Scores[0] >= s.Config.PointsToWin || s.Scores[1] >= s.Config.PointsToWin,
+        _ => s.HandNumber >= s.Config.HandsToPlay && s.Scores[0] != s.Scores[1],
+    };
 
     private static void Award(GameState s, Team team, int amount, string reason, List<GameEvent> events)
     {
@@ -380,46 +414,79 @@ public static class GameEngine
         s.BlindDiscardTargets.Clear();
         s.KittyPeekTeams.Clear();
 
+        // Shop order rotates with the dealer: the dealer's team shops first.
+        var first = s.Dealer.Team();
         s.Phase = Phase.Shop;
-        s.ShopTeamToAct = Team.NorthSouth;
-        s.ShopOffer = GenerateOffer(s, Team.NorthSouth);
-        s.ToAct = Seat.North; // North acts on behalf of NorthSouth
-        events.Add(new ShopOffered(Team.NorthSouth, s.ShopOffer));
+        s.ShopFirstDone = false;
+        s.ShopRerolls = 0;
+        s.ShopTeamToAct = first;
+        s.ShopOffer = GenerateOffer(s, first);
+        s.ToAct = ShopActor(first);
+        events.Add(new ShopOffered(first, s.ShopOffer));
     }
+
+    /// <summary>The seat that acts on behalf of a team in the shop (its lower seat index).</summary>
+    private static Seat ShopActor(Team team) => team == Team.NorthSouth ? Seat.North : Seat.East;
+
+    /// <summary>The Marks cost of the next reroll for the current shopping team (1, then 2, …).</summary>
+    public static int RerollCost(GameState s) => s.ShopRerolls + 1;
 
     private static void ApplyShop(GameState s, GameCommand command, List<GameEvent> events)
     {
+        var team = s.ShopTeamToAct!.Value;
+
+        // Reroll: pay the ramping cost, replace the offer, and stay on this team.
+        if (command is RerollShop)
+        {
+            int cost = RerollCost(s);
+            if (s.Marks[(int)team] < cost)
+                throw new InvalidOperationException($"{team} cannot afford a reroll ({cost} Marks).");
+            s.Marks[(int)team] -= cost;
+            s.ShopRerolls++;
+            s.ShopOffer = GenerateOffer(s, team);
+            events.Add(new ShopRerolled(team, cost));
+            events.Add(new ShopOffered(team, s.ShopOffer));
+            return;
+        }
+
         if (command is not BuyUpgrade buy)
             throw Illegal(command, s.Phase);
 
-        var team = s.ShopTeamToAct!.Value;
-
+        // A buy keeps the team in the shop (buy as many as you can afford). Only the "skip"
+        // command (BuyUpgrade with null) ends a team's turn and passes the shop on.
         if (buy.Id is { } id)
         {
             if (s.ShopOffer is null || !s.ShopOffer.Contains(id))
                 throw new InvalidOperationException($"{id} was not offered to {team}.");
 
             var def = UpgradeCatalog.Get(id);
-            if (def.Duration == UpgradeDuration.Permanent && s.OwnedUpgrades[(int)team].Contains(id))
-                throw new InvalidOperationException($"{team} already owns {id}.");
-            if (s.Marks[(int)team] < def.Cost)
-                throw new InvalidOperationException($"{team} cannot afford {id} ({def.Cost} Marks).");
+            int level = s.Level(team, id);
+            if (level >= UpgradeCatalog.MaxLevel(id))
+                throw new InvalidOperationException($"{team}'s {id} is already at max level.");
+            int cost = UpgradeCatalog.PurchaseCost(id, s.HandNumber, level);
+            if (s.Marks[(int)team] < cost)
+                throw new InvalidOperationException($"{team} cannot afford {id} ({cost} Marks).");
 
-            s.Marks[(int)team] -= def.Cost;
-            ApplyUpgradeEffect(s, team, def);
+            s.Marks[(int)team] -= cost;
+            ApplyUpgradeEffect(s, team, def, events);
             events.Add(new UpgradePurchased(team, id));
-        }
-        else
-        {
-            events.Add(new ShopSkipped(team));
+
+            // Remove it from this visit's offer; the team may keep buying the rest.
+            s.ShopOffer = s.ShopOffer!.Where(x => x != id).ToArray();
+            return;
         }
 
-        if (team == Team.NorthSouth)
+        // Skip / Done — advance. The dealer's team shopped first; hand off, then deal.
+        events.Add(new ShopSkipped(team));
+        if (!s.ShopFirstDone)
         {
-            s.ShopTeamToAct = Team.EastWest;
-            s.ShopOffer = GenerateOffer(s, Team.EastWest);
-            s.ToAct = Seat.East; // East acts on behalf of EastWest
-            events.Add(new ShopOffered(Team.EastWest, s.ShopOffer));
+            s.ShopFirstDone = true;
+            s.ShopRerolls = 0;
+            var next = team.Other();
+            s.ShopTeamToAct = next;
+            s.ShopOffer = GenerateOffer(s, next);
+            s.ToAct = ShopActor(next);
+            events.Add(new ShopOffered(next, s.ShopOffer));
         }
         else
         {
@@ -429,13 +496,21 @@ public static class GameEngine
         }
     }
 
-    private static void ApplyUpgradeEffect(GameState s, Team buyer, UpgradeDef def)
+    private static void ApplyUpgradeEffect(GameState s, Team buyer, UpgradeDef def, List<GameEvent> events)
     {
         switch (def.Id)
         {
+            // Permanent trinkets level up (re-buying raises the level and the effect).
             case UpgradeId.BowerBonus:
             case UpgradeId.TrickHoarder:
-                s.OwnedUpgrades[(int)buyer].Add(def.Id);
+            case UpgradeId.CallersEdge:
+            case UpgradeId.Spoiler:
+            case UpgradeId.LonerBounty:
+            case UpgradeId.TipJar:
+            case UpgradeId.Sandbagger:
+            case UpgradeId.Sharpshooter:
+            case UpgradeId.Patron:
+                s.OwnedUpgrades[(int)buyer][def.Id] = s.Level(buyer, def.Id) + 1;
                 break;
             case UpgradeId.KittyPeek:
                 s.KittyPeekTeams.Add(buyer);
@@ -446,13 +521,22 @@ public static class GameEngine
             case UpgradeId.BlindDiscard:
                 s.BlindDiscardTargets.Add(buyer.Other());
                 break;
+            case UpgradeId.Thief:
+                int steal = Math.Min(2, s.Marks[(int)buyer.Other()]);
+                if (steal > 0)
+                {
+                    s.Marks[(int)buyer.Other()] -= steal;
+                    Award(s, buyer, steal, "Thief", events);
+                }
+                break;
         }
     }
 
     private static UpgradeId[] GenerateOffer(GameState s, Team team)
     {
+        // Offer one-round tactics always, and permanents the team hasn't maxed (so they can level up).
         var pool = UpgradeCatalog.All
-            .Where(u => u.Duration != UpgradeDuration.Permanent || !s.OwnedUpgrades[(int)team].Contains(u.Id))
+            .Where(u => s.Level(team, u.Id) < UpgradeCatalog.MaxLevel(u.Id))
             .Select(u => u.Id)
             .ToList();
 

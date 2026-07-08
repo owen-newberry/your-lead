@@ -53,11 +53,12 @@ static async Task HandleClientAsync(HttpContext context, RoomManager rooms)
                 {
                     var name = GetString(msg, "name") ?? "Player";
                     var code = GetString(msg, "room");
+                    var token = GetString(msg, "token");
                     room = rooms.GetOrCreate(code);
-                    seat = await room.TryJoinAsync(name, socket);
+                    seat = await room.JoinAsync(name, token, socket);
                     if (seat is null)
                     {
-                        await SendAsync(socket, new { type = "error", message = "Room is full or already started." });
+                        await SendAsync(socket, new { type = "error", message = "Room is full or already started (and no matching seat to rejoin)." });
                         room = null;
                     }
                     break;
@@ -73,6 +74,11 @@ static async Task HandleClientAsync(HttpContext context, RoomManager rooms)
                         var dto = cmdEl.Deserialize<CommandDto>(Wire.Json);
                         if (dto is not null) await room.CommandAsync(s, dto);
                     }
+                    break;
+
+                case "chat" when room is not null && seat is Seat chatSeat:
+                    var text = GetString(msg, "text");
+                    if (!string.IsNullOrWhiteSpace(text)) await room.ChatAsync(chatSeat, text);
                     break;
             }
         }

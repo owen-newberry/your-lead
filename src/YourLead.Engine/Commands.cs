@@ -28,3 +28,6 @@ public sealed record PlayCard(Card Card) : GameCommand;
 
 /// <summary>In the between-hand shop: buy the named upgrade for the acting team, or pass with <c>null</c>.</summary>
 public sealed record BuyUpgrade(UpgradeId? Id) : GameCommand;
+
+/// <summary>In the shop: pay a ramping cost (1, then 2, …) to replace the current offer.</summary>
+public sealed record RerollShop : GameCommand;

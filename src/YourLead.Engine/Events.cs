@@ -51,5 +51,8 @@ public sealed record UpgradePurchased(Team Team, UpgradeId Upgrade) : GameEvent;
 
 public sealed record ShopSkipped(Team Team) : GameEvent;
 
+/// <summary>A team paid to reroll its shop offer.</summary>
+public sealed record ShopRerolled(Team Team, int Cost) : GameEvent;
+
 /// <summary>The "Blind Discard" sabotage fired: the dealer's discard was forced at random.</summary>
 public sealed record BlindDiscardForced(Seat Dealer) : GameEvent;

@@ -104,9 +104,10 @@ optional buy/reroll/sell.
 
 **The snowball tension (important):** earning from play quality means the leading
 team earns more and can pull away — fine in PvE (that's the power fantasy),
-*dangerous in PvP*. PvP mitigations: strong losing-side consolation, **mirrored
-shop offers**, and a comeback discount / cost-scaling on the leader. We tune the
-gap deliberately rather than letting it run.
+*dangerous in PvP*. **DECIDED (2026-06-17):** shop offers are **independently
+random per team** (not mirrored) — we accept some offer-luck variance for
+simplicity. The snowball is held in check by the strong **losing-side
+consolation** and (later) leader cost-scaling, not by equalizing offers.
 
 ### 4.2 Upgrade taxonomy — "what are Euchre's jokers?"
 
@@ -132,6 +133,11 @@ Hook categories (the event surface upgrades subscribe to):
 
 **Going alone** is the built-in high-risk/high-reward lever — home for the
 spiciest builds.
+
+**DECIDED (2026-06-17): sabotage is spice, not a pillar.** Opponent-targeting
+"take-that" upgrades (e.g. *Silence*, *Blind Discard*) stay a clear **minority**
+of the catalog and are priced a little higher; the core fantasy is building your
+own engine. This keeps Euchre's skill intact and outcomes less swingy.
 
 ### 4.3 Draft / shop
 
@@ -180,12 +186,16 @@ during bidding (e.g., "go alone → up to +X Marks") so risk/reward is legible.
 
 ### 5.1 Communication & signalling
 
-Euchre's skill ceiling is *reading the table* and legal signalling through play
-— table talk is traditionally forbidden. We protect that: **no free-text or
-voice channel that lets partners coordinate exact cards.** Instead, a small set
-of preset, non-specific "calls" (emote-style: "I'm strong," "your lead," "go
-alone?") that convey intent without breaking the read-the-table game. Friends on
-voice are out of scope (use Discord); the *competitive* experience assumes none.
+**DECIDED (2026-06-17): partners get a private team chat.** Unlike traditional
+Euchre (where table talk is forbidden), each partnership has a **secret chat
+channel** — visible only to the two teammates — for table talk and strategy
+(which trump to call, who should go alone, what to buy in the shop). This is a
+deliberate departure: **coordination becomes part of the skill**, and it pairs
+naturally with team-owned upgrade builds (§10). The server enforces secrecy —
+chat is broadcast only to seats on the same team; opponents never receive it.
+
+(A reversal of the earlier "no coordination channel" stance — partner
+communication is now a feature, not something we suppress.)
 
 ---
 
@@ -193,9 +203,10 @@ voice are out of scope (use Discord); the *competitive* experience assumes none.
 
 - Every match is a fresh run; no account power carries in.
 - Both teams earn currency from the same symmetric rules.
-- Shop/draft offers are **shared-pool or mirrored** so neither team gets
-  strictly better access.
-- Server is authoritative over all hidden state and the upgrade economy.
+- Shop offers are **independently random per team** (DECIDED — see §4.1); fairness
+  leans on symmetric earning + consolation rather than equalized offers.
+- Server is authoritative over all hidden state, the upgrade economy, and the
+  secrecy of team chat (§5.1).
 
 ---
 
@@ -345,6 +356,37 @@ YourLead.sln
 5. **Authoritative server + WebSocket netcode** — per-client views, the Marks
    economy server-side, then 2v2 PvP.
 6. **Unity desktop client** — second UI with full juice (§4.6).
+
+---
+
+## 10. Decision Log
+
+### 2026-06-17 — design realignment after the roguelike vertical slice
+
+The first roguelike slice (Marks, shop, upgrades, sabotage) shipped in the engine
+but had drifted from this doc. Four calls were made to realign:
+
+1. **Match format → fixed hands, cumulative.** Roguelike matches now play a fixed
+   number of hands (default **12**), highest cumulative Points wins, with
+   **sudden-death** extra hands to break a tie. Race-to-points is kept as a
+   selectable `MatchFormat` for a future classic mode. *(Implemented:
+   `MatchConfig.Format` / `HandsToPlay`.)*
+2. **Shop offers → independently random per team** (not mirrored). See §4.1/§6.
+3. **Sabotage → spice (minority of catalog), priced higher.** See §4.2. *(Catalog
+   rebalanced so self-building upgrades outnumber opponent-targeting ones.)*
+4. **Upgrade ownership → team-owned builds, plus a secret per-team chat** for
+   table talk and strategy. See §5.1. The engine already models one build per
+   team with a single team actor in the shop; coordination happens via the
+   private chat. (Reverses the earlier "no coordination channel" stance.)
+
+**Still open / next:** surface the roguelike layer in the **browser client**
+(Marks HUD, shop screen, team chat) — currently only the harness shows it; a
+human in the web client stalls at the shop phase. Marks tuning remains a
+simulation task once more content exists.
+
+> Note: the shipped web client is vanilla JS in `YourLead.Server/wwwroot`, not the
+> Blazor client envisioned in §8 — fine for now (fast to iterate), revisit when the
+> two-client plan matures.
 
 ---
 

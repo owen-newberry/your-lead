@@ -37,9 +37,11 @@ seats fill with bots, so 1–4 humans can play.
 
 - **Same Wi‑Fi/LAN:** friends open `http://<your-lan-ip>:5147` (e.g.
   `http://192.168.128.59:5147`). The server already listens on all interfaces.
-- **Over the internet:** expose the port with a tunnel, e.g.
-  `cloudflared tunnel --url http://localhost:5147` or `ngrok http 5147`, and share the
-  resulting URL. (Tunnels serve HTTPS, and the client auto-uses `wss://`.)
+- **Over the internet (cloudflared):** in a *second* terminal run
+  `cloudflared tunnel --url http://localhost:5147`. It prints a public
+  `https://<random>.trycloudflare.com` link — share that. The link is live only while
+  both the server and the tunnel keep running. (Tunnels serve HTTPS; the client
+  auto-uses `wss://`. cloudflared is installed via `winget install Cloudflare.cloudflared`.)
 
 Tuning knob: set `YL_BOT_DELAY_MS` to change how fast bots play (default `750`).
 

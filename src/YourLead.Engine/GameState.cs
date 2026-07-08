@@ -23,7 +23,22 @@ public enum Phase
 }
 
 /// <summary>Match-level rules. Kept tiny for now; the roguelike layer will extend it.</summary>
-public sealed record MatchConfig(int PointsToWin = 10, bool StickTheDealer = true);
+/// <summary>How a match decides a winner.</summary>
+public enum MatchFormat
+{
+    /// <summary>Roguelike default (DESIGN.md §4.5): play <see cref="MatchConfig.HandsToPlay"/>
+    /// hands, highest cumulative Points wins, with sudden-death hands to break a tie.</summary>
+    FixedHands,
+
+    /// <summary>Classic Euchre: first team to <see cref="MatchConfig.PointsToWin"/> points wins.</summary>
+    RaceToPoints,
+}
+
+public sealed record MatchConfig(
+    MatchFormat Format = MatchFormat.FixedHands,
+    int HandsToPlay = 12,
+    int PointsToWin = 10,
+    bool StickTheDealer = true);
 
 /// <summary>One card sitting in the current trick, with who played it.</summary>
 public readonly record struct PlayedCard(Seat Seat, Card Card);
@@ -71,7 +86,10 @@ public sealed class GameState
 
     // ---- Roguelike layer (DESIGN.md §4) ----
     public int[] Marks { get; set; } = new int[2]; // by (int)Team, persists for the whole match
-    public HashSet<UpgradeId>[] OwnedUpgrades { get; set; } = { new(), new() }; // permanent Trinkets, by (int)Team
+    public Dictionary<UpgradeId, int>[] OwnedUpgrades { get; set; } = { new(), new() }; // permanent upgrade -> level, by (int)Team
+
+    /// <summary>The level a team owns an upgrade at (0 if not owned).</summary>
+    public int Level(Team team, UpgradeId id) => OwnedUpgrades[(int)team].TryGetValue(id, out var l) ? l : 0;
 
     /// <summary>Teams forced to pass in round-2 bidding this hand only (the "Silence" sabotage).</summary>
     public HashSet<Team> SilencedTeams { get; set; } = new();
@@ -85,6 +103,10 @@ public sealed class GameState
     // ---- Shop (between-hand draft, Phase.Shop) ----
     public Team? ShopTeamToAct { get; set; }
     public UpgradeId[]? ShopOffer { get; set; }
+    /// <summary>How many times the current team has paid to reroll this shop turn (ramps the cost).</summary>
+    public int ShopRerolls { get; set; }
+    /// <summary>Whether the first team in shop order (the dealer's team) has finished.</summary>
+    public bool ShopFirstDone { get; set; }
 
     public bool IsAlone => AlonePlayer is not null;
 
@@ -128,11 +150,13 @@ public sealed class GameState
         TricksPlayed = TricksPlayed,
         TricksWon = (int[])TricksWon.Clone(),
         Marks = (int[])Marks.Clone(),
-        OwnedUpgrades = new[] { new HashSet<UpgradeId>(OwnedUpgrades[0]), new HashSet<UpgradeId>(OwnedUpgrades[1]) },
+        OwnedUpgrades = new[] { new Dictionary<UpgradeId, int>(OwnedUpgrades[0]), new Dictionary<UpgradeId, int>(OwnedUpgrades[1]) },
         SilencedTeams = new HashSet<Team>(SilencedTeams),
         BlindDiscardTargets = new HashSet<Team>(BlindDiscardTargets),
         KittyPeekTeams = new HashSet<Team>(KittyPeekTeams),
         ShopTeamToAct = ShopTeamToAct,
         ShopOffer = ShopOffer is null ? null : (UpgradeId[])ShopOffer.Clone(),
+        ShopRerolls = ShopRerolls,
+        ShopFirstDone = ShopFirstDone,
     };
 }

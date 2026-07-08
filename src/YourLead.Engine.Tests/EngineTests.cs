@@ -83,10 +83,34 @@ public class EngineTests
 
             Assert.True(state.GameOver);
             Assert.NotNull(state.Winner);
-            int winningScore = state.Scores[(int)state.Winner!];
-            Assert.True(winningScore >= state.Config.PointsToWin);
-            Assert.True(state.HandNumber is > 0 and < 200, $"Unreasonable hand count: {state.HandNumber}");
+            // Fixed-hands format: the scheduled hands were played and the winner leads on points.
+            int w = (int)state.Winner!.Value;
+            int l = (int)state.Winner!.Value.Other();
+            Assert.True(state.HandNumber >= state.Config.HandsToPlay, $"Too few hands: {state.HandNumber}");
+            Assert.True(state.HandNumber < 200, $"Unreasonable hand count: {state.HandNumber}");
+            Assert.True(state.Scores[w] > state.Scores[l], "Winner should lead on cumulative points.");
         }
+    }
+
+    [Fact]
+    public void RaceToPoints_Format_EndsWhenATeamReachesTarget()
+    {
+        var config = new MatchConfig(MatchFormat.RaceToPoints, PointsToWin: 10);
+        var state = GameEngine.NewGame(config, seed: 999, Seat.North);
+        var bots = new IPlayerAgent[]
+        {
+            new HeuristicBot(), new HeuristicBot(), new HeuristicBot(), new HeuristicBot(),
+        };
+
+        int guard = 0;
+        while (!state.GameOver)
+        {
+            var view = GameView.For(state, state.ToAct);
+            (state, _) = GameEngine.Apply(state, bots[(int)state.ToAct].Decide(view));
+            if (++guard > 100_000) throw new Exception("Game failed to terminate.");
+        }
+
+        Assert.True(state.Scores[(int)state.Winner!.Value] >= 10);
     }
 
     [Fact]
